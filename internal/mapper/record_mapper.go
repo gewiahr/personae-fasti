@@ -17,7 +17,7 @@ func RecordToRecordFull(r domain.Record, players []domain.Player, quests []domai
 	return dto.RecordFull{
 		ExtID:       r.ExtID,
 		Text:        r.Text,
-		PlayerExtID: recordPlayerExt(r, players),
+		PlayerExtID: playerExtByID(r.PlayerID, players),
 		GameExtID:   gameExt,
 		QuestExtID:  recordQuestExt(r, quests),
 		Hidden:      r.HiddenBy != 0,
@@ -25,15 +25,6 @@ func RecordToRecordFull(r domain.Record, players []domain.Player, quests []domai
 		Updated:     r.Updated,
 		Deleted:     r.Deleted,
 	}
-}
-
-func recordPlayerExt(record domain.Record, players []domain.Player) string {
-	for _, player := range players {
-		if player.ID == record.PlayerID {
-			return player.ExtID
-		}
-	}
-	return ""
 }
 
 func recordQuestExt(record domain.Record, quests []domain.Quest) string {

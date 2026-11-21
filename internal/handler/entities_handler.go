@@ -25,7 +25,7 @@ func (h *EntitiesHandler) GetPlayerCurrentGameChars(req httputils.RequestData[dt
 		return e.ErrToApiError(err)
 	}
 
-	charBriefArray := mapper.CharToCharBriefArray(chars, req.Player.CurrentGame.ExtID, req.Player.ExtID)
+	charBriefArray := mapper.CharToCharBriefArray(chars, req.Player.CurrentGame.ExtID, req.Player.CurrentGame.Players)
 
 	return httputils.Response{Status: http.StatusOK, Body: struct {
 		Chars []dto.CharBrief `json:"chars"`
@@ -42,7 +42,7 @@ func (h *EntitiesHandler) GetPlayerCurrentGameCharByExt(req httputils.RequestDat
 		return e.ErrToApiError(err)
 	}
 
-	charFull := mapper.CharToCharFullInfo(char, req.Player.CurrentGame.ExtID, req.Player.ExtID)
+	charFull := mapper.CharToCharFullInfo(char, req.Player.CurrentGame.ExtID, req.Player.CurrentGame.Players)
 
 	return httputils.Response{Status: http.StatusOK, Body: dto.CharPage{
 		Char:    *charFull,
@@ -57,7 +57,7 @@ func (h *EntitiesHandler) PostPlayerCurrentGameChar(req httputils.RequestData[dt
 		return e.ErrToApiError(err)
 	}
 
-	charFull := mapper.CharToCharFullInfo(char, req.Player.CurrentGame.ExtID, req.Player.ExtID)
+	charFull := mapper.CharToCharFullInfo(char, req.Player.CurrentGame.ExtID, req.Player.CurrentGame.Players)
 	return httputils.Response{Status: http.StatusCreated, Body: dto.CharPage{
 		Char:    *charFull,
 		Records: mapper.RecordToRecordFullArray(char.Records, req.Player.CurrentGame.Players, req.Player.CurrentGame.Quests, req.Player.CurrentGame.ExtID),
@@ -71,7 +71,7 @@ func (h *EntitiesHandler) EditPlayerCurrentGameChar(req httputils.RequestData[dt
 		return e.ErrToApiError(err)
 	}
 
-	charFull := mapper.CharToCharFullInfo(char, req.Player.CurrentGame.ExtID, req.Player.ExtID)
+	charFull := mapper.CharToCharFullInfo(char, req.Player.CurrentGame.ExtID, req.Player.CurrentGame.Players)
 	return httputils.Response{Status: http.StatusOK, Body: dto.CharPage{
 		Char:    *charFull,
 		Records: mapper.RecordToRecordFullArray(char.Records, req.Player.CurrentGame.Players, req.Player.CurrentGame.Quests, req.Player.CurrentGame.ExtID),

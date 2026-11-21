@@ -21,3 +21,12 @@ func PlayerToPlayersBrief(player domain.Player) dto.PlayerBrief {
 	}
 
 }
+
+func playerExtByID(playerID int, players []domain.Player) string {
+	for _, player := range players {
+		if player.ID == playerID {
+			return player.ExtID
+		}
+	}
+	return ""
+}

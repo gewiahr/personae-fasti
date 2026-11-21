@@ -5,33 +5,33 @@ import (
 	"personae-fasti/internal/dto"
 )
 
-func CharToCharBriefArray(chars []domain.Char, gameExt, playerExt string) []dto.CharBrief {
+func CharToCharBriefArray(chars []domain.Char, gameExt string, players []domain.Player) []dto.CharBrief {
 	charBriefArray := []dto.CharBrief{}
 	for _, char := range chars {
-		charBriefArray = append(charBriefArray, CharToCharBrief(char, gameExt, playerExt))
+		charBriefArray = append(charBriefArray, CharToCharBrief(char, gameExt, players))
 	}
 
 	return charBriefArray
 }
 
-func CharToCharBrief(char domain.Char, gameExt, playerExt string) dto.CharBrief {
+func CharToCharBrief(char domain.Char, gameExt string, players []domain.Player) dto.CharBrief {
 	return dto.CharBrief{
 		ExtID:       char.ExtID,
 		Name:        char.Name,
 		Title:       char.Title,
-		PlayerExtID: playerExt,
+		PlayerExtID: playerExtByID(char.PlayerID, players),
 		GameExtID:   gameExt,
 		Hidden:      char.HiddenBy != 0,
 	}
 }
 
-func CharToCharFullInfo(char *domain.Char, gameExt, playerExt string) *dto.CharFull {
+func CharToCharFullInfo(char *domain.Char, gameExt string, players []domain.Player) *dto.CharFull {
 	return &dto.CharFull{
 		ExtID:       char.ExtID,
 		Name:        char.Name,
 		Title:       char.Title,
 		Description: char.Description,
-		PlayerExtID: playerExt,
+		PlayerExtID: playerExtByID(char.PlayerID, players),
 		GameExtID:   gameExt,
 		Hidden:      char.HiddenBy != 0,
 	}

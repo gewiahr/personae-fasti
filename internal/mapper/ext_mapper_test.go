@@ -13,8 +13,8 @@ func TestEntityMappersExposePublicExt(t *testing.T) {
 		name string
 		got  string
 	}{
-		{name: "char brief", got: CharToCharBrief(domain.Char{ExtID: ext}, "game", "player").ExtID},
-		{name: "char full", got: CharToCharFullInfo(&domain.Char{ExtID: ext}, "game", "player").ExtID},
+		{name: "char brief", got: CharToCharBrief(domain.Char{ExtID: ext}, "game", nil).ExtID},
+		{name: "char full", got: CharToCharFullInfo(&domain.Char{ExtID: ext}, "game", nil).ExtID},
 		{name: "npc brief", got: NPCToNPCBrief(domain.NPC{ExtID: ext}, "game").ExtID},
 		{name: "npc full", got: NPCToNPCFullInfo(&domain.NPC{ExtID: ext}, "game").ExtID},
 		{name: "location brief", got: LocationToLocationBrief(domain.Location{ExtID: ext}, "game").ExtID},
@@ -27,6 +27,31 @@ func TestEntityMappersExposePublicExt(t *testing.T) {
 				t.Fatalf("got ext %q, want %q", test.got, ext)
 			}
 		})
+	}
+}
+
+func TestCharMappersExposeOwnerExt(t *testing.T) {
+	players := []domain.Player{
+		{ID: 1, ExtID: "gm"},
+		{ID: 2, ExtID: "owner"},
+	}
+	chars := []domain.Char{
+		{ExtID: "player-char", PlayerID: 2},
+		{ExtID: "gm-char", PlayerID: 1},
+		{ExtID: "missing-owner-char", PlayerID: 3},
+	}
+	wantOwnerExts := []string{"owner", "gm", ""}
+	briefs := CharToCharBriefArray(chars, "game", players)
+	if len(briefs) != len(chars) {
+		t.Fatalf("got %d characters, want %d", len(briefs), len(chars))
+	}
+	for i, char := range chars {
+		if got := briefs[i].PlayerExtID; got != wantOwnerExts[i] {
+			t.Errorf("brief %s player ext = %q, want %q", char.ExtID, got, wantOwnerExts[i])
+		}
+		if got := CharToCharFullInfo(&char, "game", players).PlayerExtID; got != wantOwnerExts[i] {
+			t.Errorf("full %s player ext = %q, want %q", char.ExtID, got, wantOwnerExts[i])
+		}
 	}
 }
 
