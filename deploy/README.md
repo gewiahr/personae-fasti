@@ -79,6 +79,29 @@ uses `http://host.docker.internal:17002` for authenticated S3 operations; that
 private Nginx listener proxies to Garage on `127.0.0.1:3900`. Compose maps
 `host.docker.internal` to Docker's host gateway.
 
+## Deleted image cleanup
+
+Run the one-shot job with the same PostgreSQL database and Garage bucket used
+to upload the images. Run it manually or from a scheduled job on the VPS.
+
+```sh
+cd /opt/storyshard
+docker compose --profile tools run --rm -T image-maintenance
+```
+
+The API deletes both WebP objects during the delete request, then releases
+the game's used quota and removes the row in one database transaction. If
+the operation fails after the image is marked deleted, this job retries it.
+Existing soft-deleted uploads are also eligible immediately. The job exits
+non-zero if any image could not be purged.
+
+For a daily run at 03:20 in the VPS time zone, add this entry to the crontab
+of a user with Docker access.
+
+```cron
+20 3 * * * cd /opt/storyshard && docker compose --profile tools run --rm -T image-maintenance
+```
+
 ## Tagged deployments
 
 Each repository workflow builds an immutable image tagged with its commit SHA,

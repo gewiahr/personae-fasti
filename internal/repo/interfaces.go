@@ -25,13 +25,15 @@ type Storage interface {
 
 type ImageRepository interface {
 	ListByEntity(ctx context.Context, gameID int, entityType string, entityID int) ([]domain.Image, error)
-	GetByExt(ctx context.Context, gameID int, imageExt string) (*domain.Image, error)
+	GetByExt(ctx context.Context, gameID int, imageExt string, includeDeletedUploads bool) (*domain.Image, error)
 	CreateExternal(ctx context.Context, image *domain.Image) (*domain.Image, error)
 	CreatePendingUpload(ctx context.Context, image *domain.Image) error
 	CompleteUpload(ctx context.Context, image *domain.Image) (*domain.Image, error)
 	AbortUpload(ctx context.Context, image *domain.Image) error
 	SetMain(ctx context.Context, image *domain.Image) (*domain.Image, error)
 	SoftDelete(ctx context.Context, image *domain.Image) error
+	ListDeletedUploads(ctx context.Context, deletedBefore time.Time, afterID int64, limit int) ([]domain.Image, error)
+	PurgeDeletedUpload(ctx context.Context, imageID int64) (bool, error)
 	GetQuota(ctx context.Context, gameID int) (*domain.GameImageQuota, error)
 }
 

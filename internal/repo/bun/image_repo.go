@@ -34,11 +34,18 @@ func (r *ImageRepo) ListByEntity(ctx context.Context, gameID int, entityType str
 	return images, err
 }
 
-func (r *ImageRepo) GetByExt(ctx context.Context, gameID int, imageExt string) (*domain.Image, error) {
+func (r *ImageRepo) GetByExt(ctx context.Context, gameID int, imageExt string, includeDeletedUploads bool) (*domain.Image, error) {
 	image := new(domain.Image)
 	err := r.db.NewSelect().
 		Model(image).
-		Where("game_id = ? AND ext = ? AND status = ? AND deleted IS NULL", gameID, imageExt, domain.ImageStatusComplete).
+		Where("game_id = ? AND ext = ?", gameID, imageExt).
+		WhereGroup(" AND ", func(query *bun.SelectQuery) *bun.SelectQuery {
+			query = query.Where("status = ? AND deleted IS NULL", domain.ImageStatusComplete)
+			if includeDeletedUploads {
+				query = query.WhereOr("status = ? AND source_type = ? AND deleted IS NOT NULL", domain.ImageStatusDeleted, domain.ImageSourceUploaded)
+			}
+			return query
+		}).
 		Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -269,6 +276,57 @@ func (r *ImageRepo) SoftDelete(ctx context.Context, image *domain.Image) error {
 		_, err = tx.NewUpdate().Model(next).Set("is_main = true").WherePK().Exec(ctx)
 		return err
 	})
+}
+
+func (r *ImageRepo) ListDeletedUploads(ctx context.Context, deletedBefore time.Time, afterID int64, limit int) ([]domain.Image, error) {
+	var images []domain.Image
+	err := r.db.NewSelect().Model(&images).
+		Column("id", "ext", "storage_key", "thumb_key").
+		Where("source_type = ? AND status = ? AND deleted <= ?", domain.ImageSourceUploaded, domain.ImageStatusDeleted, deletedBefore).
+		Where("id > ?", afterID).
+		Order("id ASC").
+		Limit(limit).
+		Scan(ctx)
+	return images, err
+}
+
+func (r *ImageRepo) PurgeDeletedUpload(ctx context.Context, imageID int64) (bool, error) {
+	purged := false
+	err := r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		var image domain.Image
+		err := tx.NewDelete().Model(&image).
+			Where("id = ? AND source_type = ? AND status = ? AND deleted IS NOT NULL", imageID, domain.ImageSourceUploaded, domain.ImageStatusDeleted).
+			Returning("game_id, byte_size").
+			Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if image.ByteSize < 0 {
+			return fmt.Errorf("negative size for image %d: %d", imageID, image.ByteSize)
+		}
+
+		// Only the transaction that removed the image row can release its quota.
+		result, err := tx.NewUpdate().Model((*domain.GameImageQuota)(nil)).
+			Set("used_bytes = used_bytes - ?", image.ByteSize).
+			Where("game_id = ? AND used_bytes >= ?", image.GameID, image.ByteSize).
+			Exec(ctx)
+		if err != nil {
+			return err
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected != 1 {
+			return fmt.Errorf("quota missing or usage below %d bytes for game %d", image.ByteSize, image.GameID)
+		}
+		purged = true
+		return nil
+	})
+	return purged && err == nil, err
 }
 
 func (r *ImageRepo) GetQuota(ctx context.Context, gameID int) (*domain.GameImageQuota, error) {

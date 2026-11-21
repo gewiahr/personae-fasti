@@ -178,7 +178,7 @@ func (s *ImageService) uploadRepoError(err error) error {
 }
 
 func (s *ImageService) SetMain(ctx context.Context, player *domain.Player, imageExt string) (*dto.ImageInfo, error) {
-	image, err := s.getEditableImage(ctx, player, imageExt)
+	image, err := s.getEditableImage(ctx, player, imageExt, false)
 	if err != nil {
 		return nil, err
 	}
@@ -194,15 +194,27 @@ func (s *ImageService) SetMain(ctx context.Context, player *domain.Player, image
 }
 
 func (s *ImageService) Delete(ctx context.Context, player *domain.Player, imageExt string) error {
-	image, err := s.getEditableImage(ctx, player, imageExt)
+	image, err := s.getEditableImage(ctx, player, imageExt, true)
 	if err != nil {
 		return err
 	}
-	if err := s.images.SoftDelete(ctx, image); err != nil {
-		if err == repo.ErrNotFound {
-			return e.NewNotFoundError("Изображение не найдено")
+	uploaded := image.SourceType == domain.ImageSourceUploaded
+	if uploaded && (s.storage == nil || !s.storage.Configured()) {
+		return e.NewInternalError("Хранилище изображений не настроено", fmt.Errorf("image storage is not configured"))
+	}
+
+	if image.Status != domain.ImageStatusDeleted {
+		if err := s.images.SoftDelete(ctx, image); err != nil {
+			if err == repo.ErrNotFound {
+				return e.NewNotFoundError("Изображение не найдено")
+			}
+			return e.NewInternalError("Ошибка удаления изображения", err)
 		}
-		return e.NewInternalError("Ошибка удаления изображения", err)
+	}
+	if uploaded {
+		if _, err := purgeDeletedImage(ctx, s.images, s.storage, *image); err != nil {
+			return e.NewInternalError("Не удалось завершить удаление изображения. Попробуйте ещё раз", err)
+		}
 	}
 	return nil
 }
@@ -222,11 +234,11 @@ func (s *ImageService) GetQuota(ctx context.Context, player *domain.Player) (*dt
 	}, nil
 }
 
-func (s *ImageService) getEditableImage(ctx context.Context, player *domain.Player, imageExt string) (*domain.Image, error) {
+func (s *ImageService) getEditableImage(ctx context.Context, player *domain.Player, imageExt string, includeDeletedUploads bool) (*domain.Image, error) {
 	if imageExt == "" {
 		return nil, e.NewNotFoundError("Изображение не найдено")
 	}
-	image, err := s.images.GetByExt(ctx, player.CurrentGameID, imageExt)
+	image, err := s.images.GetByExt(ctx, player.CurrentGameID, imageExt, includeDeletedUploads)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения изображения", err)
 	}

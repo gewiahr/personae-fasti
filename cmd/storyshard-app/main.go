@@ -6,7 +6,9 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"personae-fasti/api"
 	"personae-fasti/configs"
@@ -17,6 +19,10 @@ import (
 )
 
 func main() {
+	maintenance := len(os.Args) > 1 && os.Args[1] == "maintenance"
+	if maintenance && (len(os.Args) != 3 || os.Args[2] != "images") {
+		log.Fatal("usage: storyshard-app maintenance images")
+	}
 	config := configs.InitConfig()
 
 	storage, err := bunrepo.NewBunStorage(config.DB)
@@ -24,6 +30,18 @@ func main() {
 		log.Fatalf("error initializing storage: %v", err)
 	}
 	defer storage.Close()
+
+	if maintenance {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		imageStorage := objectstorage.NewImageStorage(config.ImageStorage)
+		purged, err := service.PurgeDeletedImages(ctx, storage.ImageRepo(), imageStorage)
+		log.Printf("image maintenance: purged %d uploaded images", purged)
+		if err != nil {
+			log.Fatalf("image maintenance failed: %v", err)
+		}
+		return
+	}
 
 	migrationOnly := len(os.Args) > 1 && os.Args[1] == "migrate"
 	production := strings.EqualFold(config.App.Environment, "production")

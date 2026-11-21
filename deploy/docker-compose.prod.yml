@@ -31,6 +31,12 @@ services:
     command: ["migrate"]
     profiles: ["tools"]
 
+  image-maintenance:
+    <<: *api
+    restart: "no"
+    command: ["maintenance", "images"]
+    profiles: ["tools"]
+
   web:
     image: ${WEB_IMAGE:-storyshard-web:latest}
     restart: unless-stopped
