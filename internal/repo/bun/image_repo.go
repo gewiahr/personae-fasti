@@ -98,7 +98,7 @@ func (r *ImageRepo) CreatePendingUpload(ctx context.Context, image *domain.Image
 			if err != nil {
 				return err
 			}
-			if count >= quota.MaxImages {
+			if count >= int64(quota.MaxImages) {
 				return repo.ErrImageLimit
 			}
 		}
@@ -285,7 +285,7 @@ func (r *ImageRepo) ListDeletedUploads(ctx context.Context, deletedBefore time.T
 		Where("source_type = ? AND status = ? AND deleted <= ?", domain.ImageSourceUploaded, domain.ImageStatusDeleted, deletedBefore).
 		Where("id > ?", afterID).
 		Order("id ASC").
-		Limit(limit).
+		Limit(int64(limit)).
 		Scan(ctx)
 	return images, err
 }
