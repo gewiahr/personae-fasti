@@ -26,9 +26,6 @@ type Player struct {
 
 	Feedback []ServiceFeedback `bun:"rel:has-many,join:id=player_id"`
 
-	CurrentGameID int   `bun:"current_game_id"`
-	CurrentGame   *Game `bun:"rel:belongs-to,join:current_game_id=id"`
-
 	Registered *time.Time `bun:"registeredTime,nullzero,notnull,default:current_timestamp"`
 	LastAction *time.Time `bun:"lastActionTime,nullzero,notnull,default:current_timestamp"`
 	Deleted    *time.Time `bun:"deleted,default:null"`

@@ -2,7 +2,8 @@ package service
 
 import (
 	"context"
-	"fmt"
+	"database/sql"
+	"errors"
 	"personae-fasti/internal/domain"
 	"personae-fasti/internal/dto"
 	e "personae-fasti/internal/pkg/errorutils"
@@ -27,8 +28,8 @@ func NewRecordService(playerRepo repo.PlayerRepository, gameRepo repo.GameReposi
 }
 
 // Get records in current game available for player
-func (s *RecordService) GetPlayerCurrentGameRecords(ctx context.Context, player *domain.Player) ([]domain.Record, error) {
-	records, err := s.recordRepo.GetCurrentGameRecordList(ctx, player.CurrentGameID, player.ID)
+func (s *RecordService) GetPlayerCurrentGameRecords(ctx context.Context, player *domain.Player, game *domain.Game) ([]domain.Record, error) {
+	records, err := s.recordRepo.GetCurrentGameRecordList(ctx, game.ID, player.ID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения записей", err)
 	}
@@ -36,8 +37,8 @@ func (s *RecordService) GetPlayerCurrentGameRecords(ctx context.Context, player 
 }
 
 // Post record in player current game
-func (s *RecordService) PostPlayerCurrentGameRecord(ctx context.Context, player *domain.Player, recordInsert *dto.RecordInsert) (*domain.Record, error) {
-	quest, err := s.resolveQuest(ctx, player, recordInsert.QuestExtID)
+func (s *RecordService) PostPlayerCurrentGameRecord(ctx context.Context, player *domain.Player, game *domain.Game, recordInsert *dto.RecordInsert) (*domain.Record, error) {
+	quest, err := s.resolveQuest(ctx, player, game, recordInsert.QuestExtID)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +48,7 @@ func (s *RecordService) PostPlayerCurrentGameRecord(ctx context.Context, player 
 	record := &domain.Record{
 		Text:     recordInsert.Text,
 		PlayerID: player.ID,
-		GameID:   player.CurrentGameID,
+		GameID:   game.ID,
 		QuestID:  recordInsert.QuestID,
 		HiddenBy: gu.TernaryInt(recordInsert.Hidden, player.ID, 0),
 	}
@@ -61,15 +62,21 @@ func (s *RecordService) PostPlayerCurrentGameRecord(ctx context.Context, player 
 }
 
 // Post record in player current game
-func (s *RecordService) EditPlayerCurrentGameRecord(ctx context.Context, player *domain.Player, recordUpdate *dto.RecordUpdate) (*domain.Record, error) {
-	quest, err := s.resolveQuest(ctx, player, recordUpdate.QuestExtID)
+func (s *RecordService) EditPlayerCurrentGameRecord(ctx context.Context, player *domain.Player, game *domain.Game, recordUpdate *dto.RecordUpdate) (*domain.Record, error) {
+	if err := s.checkRecordEditor(ctx, player, game, recordUpdate.ExtID); err != nil {
+		return nil, err
+	}
+	quest, err := s.resolveQuest(ctx, player, game, recordUpdate.QuestExtID)
 	if err != nil {
 		return nil, err
 	}
 	if quest != nil {
 		recordUpdate.QuestID = quest.ID
 	}
-	record, err := s.recordRepo.EditRecord(ctx, recordUpdate, player.ID, player.CurrentGameID)
+	record, err := s.recordRepo.EditRecord(ctx, recordUpdate, player.ID, game.ID)
+	if errors.Is(err, repo.ErrNotFound) {
+		return nil, e.NewNotFoundError("Запись не найдена")
+	}
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка записи", err)
 	}
@@ -77,11 +84,11 @@ func (s *RecordService) EditPlayerCurrentGameRecord(ctx context.Context, player 
 	return record, nil
 }
 
-func (s *RecordService) resolveQuest(ctx context.Context, player *domain.Player, questExt string) (*domain.Quest, error) {
+func (s *RecordService) resolveQuest(ctx context.Context, player *domain.Player, game *domain.Game, questExt string) (*domain.Quest, error) {
 	if questExt == "" {
 		return nil, nil
 	}
-	quest, err := s.questRepo.GetPlayerCurrentGameQuestByExt(ctx, player.CurrentGameID, questExt)
+	quest, err := s.questRepo.GetPlayerCurrentGameQuestByExt(ctx, game.ID, questExt)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения квеста", err)
 	}
@@ -94,22 +101,34 @@ func (s *RecordService) resolveQuest(ctx context.Context, player *domain.Player,
 	return quest, nil
 }
 
-// Delete record in player current game
-func (s *RecordService) DeletePlayerCurrentGameRecord(ctx context.Context, player *domain.Player, recordExt string) error {
-	record, err := s.recordRepo.GetRecord(ctx, player.CurrentGameID, recordExt)
+func (s *RecordService) checkRecordEditor(ctx context.Context, player *domain.Player, game *domain.Game, recordExt string) error {
+	record, err := s.recordRepo.GetRecord(ctx, game.ID, recordExt)
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, repo.ErrNotFound) || (err == nil && record == nil) {
+		return e.NewNotFoundError("Запись не найдена")
+	}
 	if err != nil {
 		return e.NewInternalError("Ошибка получения записи", err)
 	}
+	if err := ensureHiddenContentEditable(record.HiddenBy, player.ID); err != nil {
+		return err
+	}
+	if player.ID != record.PlayerID && player.ID != game.GMID && (game.Settings == nil || !game.Settings.AllowAllEditRecords) {
+		return e.NewForbiddenError("Нет прав на изменение записи другого игрока")
+	}
+	return nil
+}
 
-	if player.ID != record.PlayerID && player.ID != player.CurrentGame.GMID {
-		if !player.CurrentGame.Settings.AllowAllEditRecords {
-			return e.NewForbiddenError(fmt.Sprintf("player %s cannot delete other players' records", player.Username))
-		}
+func (s *RecordService) DeletePlayerCurrentGameRecord(ctx context.Context, player *domain.Player, game *domain.Game, recordExt string) error {
+	if err := s.checkRecordEditor(ctx, player, game, recordExt); err != nil {
+		return err
 	}
 
-	err = s.recordRepo.SoftDeleteRecord(ctx, player.CurrentGameID, recordExt)
+	err := s.recordRepo.SoftDeleteRecord(ctx, game.ID, player.ID, recordExt)
+	if errors.Is(err, repo.ErrNotFound) {
+		return e.NewNotFoundError("Запись не найдена")
+	}
 	if err != nil {
-		return e.NewInternalError("Ошибка записи", err)
+		return e.NewInternalError("Ошибка удаления записи", err)
 	}
 	return nil
 }

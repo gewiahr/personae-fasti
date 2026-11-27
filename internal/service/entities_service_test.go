@@ -98,17 +98,17 @@ func TestEditEntityAllowsVisibleAndOwnHiddenContent(t *testing.T) {
 		t.Run(map[bool]string{true: "own hidden", false: "visible"}[hiddenByID != 0], func(t *testing.T) {
 			repository := &entitiesRepoStub{char: &domain.Char{ID: 4, ExtID: "char-ext", GameID: 8, HiddenBy: hiddenByID}}
 			service := NewEntitiesService(repository, nil)
-			player := &domain.Player{ID: 12, CurrentGameID: 8}
+			player := &domain.Player{ID: 12}
 
-			_, err := service.EditPlayerCurrentGameChar(context.Background(), player, &dto.CharUpdate{ExtID: "char-ext", Name: "Valid name"})
+			_, err := service.EditPlayerCurrentGameChar(context.Background(), player, &domain.Game{ID: 8}, &dto.CharUpdate{ExtID: "char-ext", Name: "Valid name"})
 			if err != nil {
 				t.Fatalf("edit returned an unexpected error: %v", err)
 			}
 			if !repository.editCalled {
 				t.Fatal("expected repository edit to be called")
 			}
-			if repository.editGameID != player.CurrentGameID {
-				t.Fatalf("edit used game %d, want %d", repository.editGameID, player.CurrentGameID)
+			if repository.editGameID != 8 {
+				t.Fatalf("edit used game %d, want %d", repository.editGameID, 8)
 			}
 		})
 	}
@@ -124,7 +124,7 @@ func TestEditEntityRejectsContentHiddenByAnotherPlayerBeforeWrite(t *testing.T) 
 			name: "char",
 			repo: &entitiesRepoStub{char: &domain.Char{ID: 1, ExtID: "char-ext", GameID: 8, HiddenBy: 99}},
 			edit: func(s *EntitiesService, p *domain.Player) error {
-				_, err := s.EditPlayerCurrentGameChar(context.Background(), p, &dto.CharUpdate{ExtID: "char-ext"})
+				_, err := s.EditPlayerCurrentGameChar(context.Background(), p, &domain.Game{ID: 8}, &dto.CharUpdate{ExtID: "char-ext"})
 				return err
 			},
 		},
@@ -132,7 +132,7 @@ func TestEditEntityRejectsContentHiddenByAnotherPlayerBeforeWrite(t *testing.T) 
 			name: "npc",
 			repo: &entitiesRepoStub{npc: &domain.NPC{ID: 2, ExtID: "npc-ext", GameID: 8, HiddenBy: 99}},
 			edit: func(s *EntitiesService, p *domain.Player) error {
-				_, err := s.EditPlayerCurrentGameNPC(context.Background(), p, &dto.NPCUpdate{ExtID: "npc-ext"})
+				_, err := s.EditPlayerCurrentGameNPC(context.Background(), p, &domain.Game{ID: 8}, &dto.NPCUpdate{ExtID: "npc-ext"})
 				return err
 			},
 		},
@@ -140,7 +140,7 @@ func TestEditEntityRejectsContentHiddenByAnotherPlayerBeforeWrite(t *testing.T) 
 			name: "location",
 			repo: &entitiesRepoStub{location: &domain.Location{ID: 3, ExtID: "location-ext", GameID: 8, HiddenBy: 99}},
 			edit: func(s *EntitiesService, p *domain.Player) error {
-				_, err := s.EditPlayerCurrentGameLocation(context.Background(), p, &dto.LocationUpdate{ExtID: "location-ext"})
+				_, err := s.EditPlayerCurrentGameLocation(context.Background(), p, &domain.Game{ID: 8}, &dto.LocationUpdate{ExtID: "location-ext"})
 				return err
 			},
 		},
@@ -148,7 +148,7 @@ func TestEditEntityRejectsContentHiddenByAnotherPlayerBeforeWrite(t *testing.T) 
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			player := &domain.Player{ID: 12, CurrentGameID: 8}
+			player := &domain.Player{ID: 12}
 			err := test.edit(NewEntitiesService(test.repo, nil), player)
 			assertAppErrorType(t, err, e.ErrForbidden)
 			if test.repo.editCalled {
@@ -161,9 +161,9 @@ func TestEditEntityRejectsContentHiddenByAnotherPlayerBeforeWrite(t *testing.T) 
 func TestEditEntityRejectsCrossGameIDBeforeWrite(t *testing.T) {
 	repository := &entitiesRepoStub{char: &domain.Char{ID: 4, ExtID: "char-ext", GameID: 9}}
 	service := NewEntitiesService(repository, nil)
-	player := &domain.Player{ID: 12, CurrentGameID: 8}
+	player := &domain.Player{ID: 12}
 
-	_, err := service.EditPlayerCurrentGameChar(context.Background(), player, &dto.CharUpdate{ExtID: "char-ext"})
+	_, err := service.EditPlayerCurrentGameChar(context.Background(), player, &domain.Game{ID: 8}, &dto.CharUpdate{ExtID: "char-ext"})
 	assertAppErrorType(t, err, e.ErrNotFound)
 	if repository.editCalled {
 		t.Fatal("repository edit was called for a cross-game entity")
@@ -173,9 +173,9 @@ func TestEditEntityRejectsCrossGameIDBeforeWrite(t *testing.T) {
 func TestInvalidEntityDoesNotReachRepositoryWrite(t *testing.T) {
 	repository := &entitiesRepoStub{char: &domain.Char{ID: 4, ExtID: "char-ext", GameID: 8}}
 	service := NewEntitiesService(repository, nil)
-	player := &domain.Player{ID: 12, CurrentGameID: 8}
+	player := &domain.Player{ID: 12}
 
-	_, err := service.EditPlayerCurrentGameChar(context.Background(), player, &dto.CharUpdate{ExtID: "char-ext", Name: "   "})
+	_, err := service.EditPlayerCurrentGameChar(context.Background(), player, &domain.Game{ID: 8}, &dto.CharUpdate{ExtID: "char-ext", Name: "   "})
 	assertAppErrorType(t, err, e.ErrValidation)
 	if repository.editCalled {
 		t.Fatal("repository write was called with invalid entity data")

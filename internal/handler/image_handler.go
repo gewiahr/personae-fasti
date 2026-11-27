@@ -19,7 +19,7 @@ func NewImageHandler(svc *service.ImageService) *ImageHandler {
 }
 
 func (h *ImageHandler) List(req httputils.RequestData[dto.NoBody]) httputils.Responder {
-	images, err := h.svc.List(req.Context, req.Player, req.Request.PathValue("type"), req.Request.PathValue("ext"))
+	images, err := h.svc.List(req.Context, req.Player, req.Game, req.Request.PathValue("type"), req.Request.PathValue("ext"))
 	if err != nil {
 		return e.ErrToApiError(err)
 	}
@@ -27,7 +27,7 @@ func (h *ImageHandler) List(req httputils.RequestData[dto.NoBody]) httputils.Res
 }
 
 func (h *ImageHandler) CreateExternal(req httputils.RequestData[dto.ExternalImageCreate]) httputils.Responder {
-	image, err := h.svc.CreateExternal(req.Context, req.Player, req.Request.PathValue("type"), req.Request.PathValue("ext"), req.Body.URL)
+	image, err := h.svc.CreateExternal(req.Context, req.Player, req.Game, req.Request.PathValue("type"), req.Request.PathValue("ext"), req.Body.URL)
 	if err != nil {
 		return e.ErrToApiError(err)
 	}
@@ -53,7 +53,7 @@ func (h *ImageHandler) Upload(req httputils.RequestData[dto.NoBody]) httputils.R
 		return e.NewApiError(http.StatusBadRequest, "Выберите файл изображения")
 	}
 	defer file.Close()
-	image, err := h.svc.Upload(req.Context, req.Player, req.Request.PathValue("type"), req.Request.PathValue("ext"), file, header.Size)
+	image, err := h.svc.Upload(req.Context, req.Player, req.Game, req.Request.PathValue("type"), req.Request.PathValue("ext"), file, header.Size)
 	if err != nil {
 		return e.ErrToApiError(err)
 	}
@@ -61,7 +61,7 @@ func (h *ImageHandler) Upload(req httputils.RequestData[dto.NoBody]) httputils.R
 }
 
 func (h *ImageHandler) SetMain(req httputils.RequestData[dto.NoBody]) httputils.Responder {
-	image, err := h.svc.SetMain(req.Context, req.Player, req.Request.PathValue("imageExt"))
+	image, err := h.svc.SetMain(req.Context, req.Player, req.Game, req.Request.PathValue("imageExt"))
 	if err != nil {
 		return e.ErrToApiError(err)
 	}
@@ -69,14 +69,14 @@ func (h *ImageHandler) SetMain(req httputils.RequestData[dto.NoBody]) httputils.
 }
 
 func (h *ImageHandler) Delete(req httputils.RequestData[dto.NoBody]) httputils.Responder {
-	if err := h.svc.Delete(req.Context, req.Player, req.Request.PathValue("imageExt")); err != nil {
+	if err := h.svc.Delete(req.Context, req.Player, req.Game, req.Request.PathValue("imageExt")); err != nil {
 		return e.ErrToApiError(err)
 	}
 	return httputils.Response{Status: http.StatusOK, Body: nil}
 }
 
 func (h *ImageHandler) GetQuota(req httputils.RequestData[dto.NoBody]) httputils.Responder {
-	quota, err := h.svc.GetQuota(req.Context, req.Player)
+	quota, err := h.svc.GetQuota(req.Context, req.Player, req.Game)
 	if err != nil {
 		return e.ErrToApiError(err)
 	}

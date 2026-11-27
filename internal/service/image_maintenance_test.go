@@ -13,10 +13,10 @@ import (
 
 func TestDeleteUploadedImageRetriesIncompleteDeletion(t *testing.T) {
 	ctx := context.Background()
-	player := &domain.Player{ID: 3, CurrentGameID: 7}
+	player := &domain.Player{ID: 3}
 	image := domain.Image{
 		ID: 1, ExtID: "image-ext", EntityType: "char", EntityID: 2,
-		GameID: player.CurrentGameID, SourceType: domain.ImageSourceUploaded,
+		GameID: 7, SourceType: domain.ImageSourceUploaded,
 		Status: domain.ImageStatusComplete, StorageKey: "full.webp", ThumbKey: "thumb.webp",
 	}
 	images := &imageDeleteRepoStub{image: image}
@@ -34,11 +34,11 @@ func TestDeleteUploadedImageRetriesIncompleteDeletion(t *testing.T) {
 	}}
 	svc := NewImageService(images, &imageDeleteEntitiesStub{}, storage)
 
-	if err := svc.Delete(ctx, player, image.ExtID); err == nil || images.purged {
+	if err := svc.Delete(ctx, player, &domain.Game{ID: 7}, image.ExtID); err == nil || images.purged {
 		t.Fatalf("first delete: err = %v, purged = %v, want error and retained quota", err, images.purged)
 	}
 	thumbnailUnavailable = false
-	if err := svc.Delete(ctx, player, image.ExtID); err != nil || !images.purged {
+	if err := svc.Delete(ctx, player, &domain.Game{ID: 7}, image.ExtID); err != nil || !images.purged {
 		t.Fatalf("retry delete: err = %v, purged = %v, want success and released quota", err, images.purged)
 	}
 	if want := []string{image.StorageKey, image.ThumbKey, image.StorageKey, image.ThumbKey}; !slices.Equal(calls, want) {

@@ -25,7 +25,7 @@ func (r *EntitiesRepo) GetCurrentGameCharList(ctx context.Context, gameID, playe
 	charList := []domain.Char{}
 	err := r.db.NewSelect().
 		Model(&charList).
-		Where("game_id = ? AND (hidden_by = 0 OR hidden_by = ?)", gameID, playerID).
+		Where("game_id = ? AND deleted IS NULL AND (hidden_by = 0 OR hidden_by = ?)", gameID, playerID).
 		Scan(ctx)
 	if err != nil && err != sql.ErrNoRows {
 		return nil, err
@@ -38,7 +38,7 @@ func (r *EntitiesRepo) GetCurrentGameNPCList(ctx context.Context, gameID, player
 	npcList := []domain.NPC{}
 	err := r.db.NewSelect().
 		Model(&npcList).
-		Where("game_id = ? AND (hidden_by = 0 OR hidden_by = ?)", gameID, playerID).
+		Where("game_id = ? AND deleted IS NULL AND (hidden_by = 0 OR hidden_by = ?)", gameID, playerID).
 		Scan(ctx)
 	if err != nil && err != sql.ErrNoRows {
 		return nil, err
@@ -51,7 +51,7 @@ func (r *EntitiesRepo) GetCurrentGameLocationList(ctx context.Context, gameID, p
 	locationList := []domain.Location{}
 	err := r.db.NewSelect().
 		Model(&locationList).
-		Where("game_id = ? AND (hidden_by = 0 OR hidden_by = ?)", gameID, playerID).
+		Where("game_id = ? AND deleted IS NULL AND (hidden_by = 0 OR hidden_by = ?)", gameID, playerID).
 		Scan(ctx)
 	if err != nil && err != sql.ErrNoRows {
 		return nil, err
@@ -64,7 +64,7 @@ func (r *EntitiesRepo) GetCurrentGameCharByID(ctx context.Context, gameID, charI
 	char := domain.Char{}
 	err := r.db.NewSelect().
 		Model(&char).
-		Where("\"char\".id = ? AND \"char\".game_id = ?", charID, gameID).
+		Where("\"char\".id = ? AND \"char\".game_id = ? AND \"char\".deleted IS NULL", charID, gameID).
 		Relation("Records").
 		Relation("Records.Quest").
 		Scan(ctx)
@@ -81,7 +81,7 @@ func (r *EntitiesRepo) GetCurrentGameNPCByID(ctx context.Context, gameID, npcID 
 	npc := domain.NPC{}
 	err := r.db.NewSelect().
 		Model(&npc).
-		Where("\"npc\".id = ? AND \"npc\".game_id = ?", npcID, gameID).
+		Where("\"npc\".id = ? AND \"npc\".game_id = ? AND \"npc\".deleted IS NULL", npcID, gameID).
 		Relation("Records").
 		Relation("Records.Quest").
 		Scan(ctx)
@@ -98,10 +98,9 @@ func (r *EntitiesRepo) GetCurrentGameLocationByID(ctx context.Context, gameID, l
 	location := domain.Location{}
 	err := r.db.NewSelect().
 		Model(&location).
-		Where("\"location\".id = ? AND \"location\".game_id = ?", locationID, gameID).
+		Where("\"location\".id = ? AND \"location\".game_id = ? AND \"location\".deleted IS NULL", locationID, gameID).
 		Relation("Records").
 		Relation("Records.Quest").
-		Relation("Parent"). // ** PARENT is not guarded if hidden ** //
 		Scan(ctx)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -116,7 +115,7 @@ func (r *EntitiesRepo) GetCurrentGameCharByExt(ctx context.Context, gameID int, 
 	char := domain.Char{}
 	err := r.db.NewSelect().
 		Model(&char).
-		Where("\"char\".ext = ? AND \"char\".game_id = ?", charExt, gameID).
+		Where("\"char\".ext = ? AND \"char\".game_id = ? AND \"char\".deleted IS NULL", charExt, gameID).
 		Relation("Records").
 		Relation("Records.Quest").
 		Scan(ctx)
@@ -132,7 +131,7 @@ func (r *EntitiesRepo) GetCurrentGameNPCByExt(ctx context.Context, gameID int, n
 	npc := domain.NPC{}
 	err := r.db.NewSelect().
 		Model(&npc).
-		Where("\"npc\".ext = ? AND \"npc\".game_id = ?", npcExt, gameID).
+		Where("\"npc\".ext = ? AND \"npc\".game_id = ? AND \"npc\".deleted IS NULL", npcExt, gameID).
 		Relation("Records").
 		Relation("Records.Quest").
 		Scan(ctx)
@@ -148,10 +147,9 @@ func (r *EntitiesRepo) GetCurrentGameLocationByExt(ctx context.Context, gameID i
 	location := domain.Location{}
 	err := r.db.NewSelect().
 		Model(&location).
-		Where("\"location\".ext = ? AND \"location\".game_id = ?", locationExt, gameID).
+		Where("\"location\".ext = ? AND \"location\".game_id = ? AND \"location\".deleted IS NULL", locationExt, gameID).
 		Relation("Records").
 		Relation("Records.Quest").
-		Relation("Parent").
 		Scan(ctx)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -161,11 +159,11 @@ func (r *EntitiesRepo) GetCurrentGameLocationByExt(ctx context.Context, gameID i
 	return &location, nil
 }
 
-func (r *EntitiesRepo) GetCurrentGameLocationChildrenByID(ctx context.Context, gameID, locationID int) ([]domain.Location, error) {
+func (r *EntitiesRepo) GetCurrentGameLocationChildrenByID(ctx context.Context, gameID, locationID, playerID int) ([]domain.Location, error) {
 	var locations []domain.Location
 	err := r.db.NewSelect().
 		Model(&locations).
-		Where("game_id = ? AND pid = ?", gameID, locationID).
+		Where("game_id = ? AND pid = ? AND deleted IS NULL AND (hidden_by = 0 OR hidden_by = ?)", gameID, locationID, playerID).
 		Scan(ctx, &locations)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -226,7 +224,7 @@ func (r *EntitiesRepo) EditChar(ctx context.Context, charUpdate *dto.CharUpdate,
 
 	_, err := r.db.NewUpdate().
 		Model(&char).
-		Where("ext = ? AND game_id = ?", charUpdate.ExtID, gameID).
+		Where("ext = ? AND game_id = ? AND deleted IS NULL", charUpdate.ExtID, gameID).
 		Where("(hidden_by = 0 OR hidden_by = ?)", playerID).
 		Set("name = ?", charUpdate.Name).
 		Set("title = ?", charUpdate.Title).
@@ -248,7 +246,7 @@ func (r *EntitiesRepo) EditNPC(ctx context.Context, npcUpdate *dto.NPCUpdate, pl
 
 	_, err := r.db.NewUpdate().
 		Model(&npc).
-		Where("ext = ? AND game_id = ?", npcUpdate.ExtID, gameID).
+		Where("ext = ? AND game_id = ? AND deleted IS NULL", npcUpdate.ExtID, gameID).
 		Where("(hidden_by = 0 OR hidden_by = ?)", playerID).
 		Set("name = ?", npcUpdate.Name).
 		Set("title = ?", npcUpdate.Title).
@@ -270,7 +268,7 @@ func (r *EntitiesRepo) EditLocation(ctx context.Context, locationUpdate *dto.Loc
 
 	_, err := r.db.NewUpdate().
 		Model(&location).
-		Where("ext = ? AND game_id = ?", locationUpdate.ExtID, gameID).
+		Where("ext = ? AND game_id = ? AND deleted IS NULL", locationUpdate.ExtID, gameID).
 		Where("(hidden_by = 0 OR hidden_by = ?)", playerID).
 		Set("name = ?", locationUpdate.Name).
 		Set("title = ?", locationUpdate.Title).
@@ -302,7 +300,7 @@ func (r *EntitiesRepo) GetCurrentGameSuggestionList(ctx context.Context, gameID,
 				ELSE true
 			END as secret
 		FROM char
-		WHERE game_id = ?1
+		WHERE game_id = ?1 AND deleted IS NULL
 
 		UNION ALL
 
@@ -316,7 +314,7 @@ func (r *EntitiesRepo) GetCurrentGameSuggestionList(ctx context.Context, gameID,
 				ELSE true
 			END as secret
 		FROM npc
-		WHERE game_id = ?1
+		WHERE game_id = ?1 AND deleted IS NULL
 
 		UNION ALL
 
@@ -330,7 +328,7 @@ func (r *EntitiesRepo) GetCurrentGameSuggestionList(ctx context.Context, gameID,
 				ELSE true
 			END as secret
 		FROM location
-		WHERE game_id = ?1`,
+		WHERE game_id = ?1 AND deleted IS NULL`,
 		playerID, gameID,
 	).Scan(ctx, &suggestions)
 

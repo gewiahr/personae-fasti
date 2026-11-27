@@ -20,12 +20,12 @@ func NewRecordHandler(svc *service.RecordService) *RecordHandler {
 
 // GetPlayerCurrentGameRecords handles GET /records (protected).
 func (h *RecordHandler) GetPlayerCurrentGameRecords(req httputils.RequestData[dto.NoBody]) httputils.Responder {
-	records, err := h.svc.GetPlayerCurrentGameRecords(req.Context, req.Player)
+	records, err := h.svc.GetPlayerCurrentGameRecords(req.Context, req.Player, req.Game)
 	if err != nil {
 		return e.ErrToApiError(err)
 	}
 
-	resp := mapper.RecordToRecordFullArray(records, req.Player.CurrentGame.Players, req.Player.CurrentGame.Quests, req.Player.CurrentGame.ExtID)
+	resp := mapper.RecordToRecordFullArray(records, req.Game.Players, req.Game.Quests, req.Game.ExtID)
 	return httputils.Response{Status: http.StatusOK, Body: struct {
 		Records []dto.RecordFull `json:"records"`
 	}{
@@ -35,24 +35,30 @@ func (h *RecordHandler) GetPlayerCurrentGameRecords(req httputils.RequestData[dt
 
 // PostPlayerCurrentGameRecord handles POST /record (protected).
 func (h *RecordHandler) PostPlayerCurrentGameRecord(req httputils.RequestData[dto.RecordInsert]) httputils.Responder {
-	record, err := h.svc.PostPlayerCurrentGameRecord(req.Context, req.Player, &req.Body)
+	record, err := h.svc.PostPlayerCurrentGameRecord(req.Context, req.Player, req.Game, &req.Body)
 	if err != nil {
 		return e.ErrToApiError(err)
 	}
 
-	resp := mapper.RecordToRecordFull(*record, req.Player.CurrentGame.Players, req.Player.CurrentGame.Quests, req.Player.CurrentGame.ExtID)
+	resp := mapper.RecordToRecordFull(*record, req.Game.Players, req.Game.Quests, req.Game.ExtID)
 	return httputils.Response{Status: http.StatusCreated, Body: resp}
 }
 
 // EditPlayerCurrentGameRecord handles PUT /record (protected).
 func (h *RecordHandler) EditPlayerCurrentGameRecord(req httputils.RequestData[dto.RecordUpdate]) httputils.Responder {
-	record, err := h.svc.EditPlayerCurrentGameRecord(req.Context, req.Player, &req.Body)
+	var err error
+	req.Body.ExtID, err = resourceExt(req.Request.PathValue("ext"), req.Body.ExtID)
 	if err != nil {
 		return e.ErrToApiError(err)
 	}
 
-	resp := mapper.RecordToRecordFull(*record, req.Player.CurrentGame.Players, req.Player.CurrentGame.Quests, req.Player.CurrentGame.ExtID)
-	return httputils.Response{Status: http.StatusCreated, Body: resp}
+	record, err := h.svc.EditPlayerCurrentGameRecord(req.Context, req.Player, req.Game, &req.Body)
+	if err != nil {
+		return e.ErrToApiError(err)
+	}
+
+	resp := mapper.RecordToRecordFull(*record, req.Game.Players, req.Game.Quests, req.Game.ExtID)
+	return httputils.Response{Status: http.StatusOK, Body: resp}
 }
 
 // DeletePlayerCurrentGameRecord handles DELETE /record/{ext} (protected).
@@ -62,7 +68,7 @@ func (h *RecordHandler) DeletePlayerCurrentGameRecord(req httputils.RequestData[
 		return e.NewApiError(http.StatusBadRequest, "record ext is invalid")
 	}
 
-	err := h.svc.DeletePlayerCurrentGameRecord(req.Context, req.Player, recordExt)
+	err := h.svc.DeletePlayerCurrentGameRecord(req.Context, req.Player, req.Game, recordExt)
 	if err != nil {
 		return e.ErrToApiError(err)
 	}

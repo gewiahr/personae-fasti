@@ -40,7 +40,8 @@ func (s *AuthService) AuthenticateToken(ctx context.Context, tokenString string)
 
 	player, err := s.playerRepo.GetByToken(ctx, tokenHashHex)
 	if err != nil {
-		if errors.Is(err, e.ErrNotFound) {
+		var appErr *e.AppError
+		if errors.Is(err, e.ErrNotFound) || (errors.As(err, &appErr) && appErr.Type == e.ErrNotFound) {
 			return nil, e.NewUnauthorizedError("invalid token")
 		}
 		return nil, e.NewInternalError("authentication failed", err)

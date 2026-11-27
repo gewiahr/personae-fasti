@@ -19,7 +19,7 @@ func NewQuestHandler(svc *service.QuestService) *QuestHandler {
 
 // GetPlayerCurrentGameQuests handles GET /quests (protected).
 func (h *QuestHandler) GetPlayerCurrentGameQuests(req httputils.RequestData[dto.NoBody]) httputils.Responder {
-	quests, err := h.svc.GetPlayerCurrentGameQuests(req.Context, req.Player)
+	quests, err := h.svc.GetPlayerCurrentGameQuests(req.Context, req.Player, req.Game)
 	if err != nil {
 		return e.ErrToApiError(err)
 	}
@@ -27,120 +27,127 @@ func (h *QuestHandler) GetPlayerCurrentGameQuests(req httputils.RequestData[dto.
 	return httputils.Response{Status: http.StatusOK, Body: struct {
 		Quests []dto.QuestBrief `json:"quests"`
 	}{
-		Quests: mapper.QuestToQuestBriefArray(quests, req.Player.CurrentGame.ExtID),
+		Quests: mapper.QuestToQuestBriefArray(quests, req.Game.ExtID),
 	}}
 }
 
 // GetPlayerCurrentGameQuestByExt handles GET /quest/{ext} (protected).
 func (h *QuestHandler) GetPlayerCurrentGameQuestByExt(req httputils.RequestData[dto.NoBody]) httputils.Responder {
-	quest, err := h.svc.GetPlayerCurrentGameQuestByExt(req.Context, req.Player, req.Request.PathValue("ext"))
+	quest, err := h.svc.GetPlayerCurrentGameQuestByExt(req.Context, req.Player, req.Game, req.Request.PathValue("ext"))
 	if err != nil {
 		return e.ErrToApiError(err)
 	}
 
-	questFull := mapper.QuestToQuestFullInfo(quest, req.Player.CurrentGame.ExtID)
+	questFull := mapper.QuestToQuestFullInfo(quest, req.Game.ExtID)
 
 	return httputils.Response{Status: http.StatusOK, Body: dto.QuestPage{
 		Quest:   *questFull,
-		Tasks:   mapper.TaskToTaskFullInfoArray(quest.Tasks, req.Player.CurrentGame.ExtID),
-		Records: mapper.RecordToRecordFullArray(quest.Records, req.Player.CurrentGame.Players, req.Player.CurrentGame.Quests, req.Player.CurrentGame.ExtID),
+		Tasks:   mapper.TaskToTaskFullInfoArray(quest.Tasks, req.Game.ExtID),
+		Records: mapper.RecordToRecordFullArray(quest.Records, req.Game.Players, req.Game.Quests, req.Game.ExtID),
 	}}
 }
 
 // PostPlayerCurrentGameQuest handles POST /quest (protected).
 func (h *QuestHandler) PostPlayerCurrentGameQuest(req httputils.RequestData[dto.QuestCreateData]) httputils.Responder {
-	quest, err := h.svc.PostPlayerCurrentGameQuest(req.Context, req.Player, &req.Body)
+	quest, err := h.svc.PostPlayerCurrentGameQuest(req.Context, req.Player, req.Game, &req.Body)
 	if err != nil {
 		return e.ErrToApiError(err)
 	}
 
-	questFull := mapper.QuestToQuestFullInfo(quest, req.Player.CurrentGame.ExtID)
+	questFull := mapper.QuestToQuestFullInfo(quest, req.Game.ExtID)
 	return httputils.Response{Status: http.StatusCreated, Body: dto.QuestPage{
 		Quest:   *questFull,
-		Tasks:   mapper.TaskToTaskFullInfoArray(quest.Tasks, req.Player.CurrentGame.ExtID),
-		Records: mapper.RecordToRecordFullArray(quest.Records, req.Player.CurrentGame.Players, req.Player.CurrentGame.Quests, req.Player.CurrentGame.ExtID),
+		Tasks:   mapper.TaskToTaskFullInfoArray(quest.Tasks, req.Game.ExtID),
+		Records: mapper.RecordToRecordFullArray(quest.Records, req.Game.Players, req.Game.Quests, req.Game.ExtID),
 	}}
 }
 
 // EditPlayerCurrentGameQuest handles PUT /quest (protected).
 func (h *QuestHandler) EditPlayerCurrentGameQuest(req httputils.RequestData[dto.QuestUpdateData]) httputils.Responder {
-	quest, err := h.svc.EditPlayerCurrentGameQuest(req.Context, req.Player, &req.Body)
+	var err error
+	req.Body.Quest.ExtID, err = resourceExt(req.Request.PathValue("ext"), req.Body.Quest.ExtID)
 	if err != nil {
 		return e.ErrToApiError(err)
 	}
 
-	questFull := mapper.QuestToQuestFullInfo(quest, req.Player.CurrentGame.ExtID)
+	quest, err := h.svc.EditPlayerCurrentGameQuest(req.Context, req.Player, req.Game, &req.Body)
+	if err != nil {
+		return e.ErrToApiError(err)
+	}
+
+	questFull := mapper.QuestToQuestFullInfo(quest, req.Game.ExtID)
 	return httputils.Response{Status: http.StatusCreated, Body: dto.QuestPage{
 		Quest:   *questFull,
-		Tasks:   mapper.TaskToTaskFullInfoArray(quest.Tasks, req.Player.CurrentGame.ExtID),
-		Records: mapper.RecordToRecordFullArray(quest.Records, req.Player.CurrentGame.Players, req.Player.CurrentGame.Quests, req.Player.CurrentGame.ExtID),
+		Tasks:   mapper.TaskToTaskFullInfoArray(quest.Tasks, req.Game.ExtID),
+		Records: mapper.RecordToRecordFullArray(quest.Records, req.Game.Players, req.Game.Quests, req.Game.ExtID),
 	}}
 }
 
 // CompletePlayerCurrentGameQuest handles PATCH /quest/{id}/complete (protected).
 func (h *QuestHandler) CompletePlayerCurrentGameQuest(req httputils.RequestData[dto.NoBody]) httputils.Responder {
-	quest, err := h.svc.FinishPlayerCurrentGameQuest(req.Context, req.Player, req.Request.PathValue("ext"), true)
+	quest, err := h.svc.FinishPlayerCurrentGameQuest(req.Context, req.Player, req.Game, req.Request.PathValue("ext"), true)
 	if err != nil {
 		return e.ErrToApiError(err)
 	}
 
-	questFull := mapper.QuestToQuestFullInfo(quest, req.Player.CurrentGame.ExtID)
+	questFull := mapper.QuestToQuestFullInfo(quest, req.Game.ExtID)
 
 	return httputils.Response{Status: http.StatusOK, Body: dto.QuestPage{
 		Quest:   *questFull,
-		Tasks:   mapper.TaskToTaskFullInfoArray(quest.Tasks, req.Player.CurrentGame.ExtID),
-		Records: mapper.RecordToRecordFullArray(quest.Records, req.Player.CurrentGame.Players, req.Player.CurrentGame.Quests, req.Player.CurrentGame.ExtID),
+		Tasks:   mapper.TaskToTaskFullInfoArray(quest.Tasks, req.Game.ExtID),
+		Records: mapper.RecordToRecordFullArray(quest.Records, req.Game.Players, req.Game.Quests, req.Game.ExtID),
 	}}
 }
 
 // FailPlayerCurrentGameQuest handles PATCH /quest/{id}/fail (protected).
 func (h *QuestHandler) FailPlayerCurrentGameQuest(req httputils.RequestData[dto.NoBody]) httputils.Responder {
-	quest, err := h.svc.FinishPlayerCurrentGameQuest(req.Context, req.Player, req.Request.PathValue("ext"), false)
+	quest, err := h.svc.FinishPlayerCurrentGameQuest(req.Context, req.Player, req.Game, req.Request.PathValue("ext"), false)
 	if err != nil {
 		return e.ErrToApiError(err)
 	}
 
-	questFull := mapper.QuestToQuestFullInfo(quest, req.Player.CurrentGame.ExtID)
+	questFull := mapper.QuestToQuestFullInfo(quest, req.Game.ExtID)
 
 	return httputils.Response{Status: http.StatusOK, Body: dto.QuestPage{
 		Quest:   *questFull,
-		Tasks:   mapper.TaskToTaskFullInfoArray(quest.Tasks, req.Player.CurrentGame.ExtID),
-		Records: mapper.RecordToRecordFullArray(quest.Records, req.Player.CurrentGame.Players, req.Player.CurrentGame.Quests, req.Player.CurrentGame.ExtID),
+		Tasks:   mapper.TaskToTaskFullInfoArray(quest.Tasks, req.Game.ExtID),
+		Records: mapper.RecordToRecordFullArray(quest.Records, req.Game.Players, req.Game.Quests, req.Game.ExtID),
 	}}
 }
 
 // ResetPlayerCurrentGameQuest handles PATCH /quest/{id}/reset (protected).
 func (h *QuestHandler) ResetPlayerCurrentGameQuest(req httputils.RequestData[dto.NoBody]) httputils.Responder {
-	quest, err := h.svc.ResetPlayerCurrentGameQuest(req.Context, req.Player, req.Request.PathValue("ext"))
+	quest, err := h.svc.ResetPlayerCurrentGameQuest(req.Context, req.Player, req.Game, req.Request.PathValue("ext"))
 	if err != nil {
 		return e.ErrToApiError(err)
 	}
 
-	questFull := mapper.QuestToQuestFullInfo(quest, req.Player.CurrentGame.ExtID)
+	questFull := mapper.QuestToQuestFullInfo(quest, req.Game.ExtID)
 
 	return httputils.Response{Status: http.StatusOK, Body: dto.QuestPage{
 		Quest:   *questFull,
-		Tasks:   mapper.TaskToTaskFullInfoArray(quest.Tasks, req.Player.CurrentGame.ExtID),
-		Records: mapper.RecordToRecordFullArray(quest.Records, req.Player.CurrentGame.Players, req.Player.CurrentGame.Quests, req.Player.CurrentGame.ExtID),
+		Tasks:   mapper.TaskToTaskFullInfoArray(quest.Tasks, req.Game.ExtID),
+		Records: mapper.RecordToRecordFullArray(quest.Records, req.Game.Players, req.Game.Quests, req.Game.ExtID),
 	}}
 }
 
 // UpdatePlayerCurrentGameQuestTasks handles PATCH /quest/tasks (protected).
 func (h *QuestHandler) UpdatePlayerCurrentGameQuestTasks(req httputils.RequestData[dto.QuestTasksPatch]) httputils.Responder {
-	if req.Body.QuestExtID == "" {
-		return e.NewApiError(http.StatusBadRequest, "quest ext is required")
-	}
-
-	quest, err := h.svc.GetPlayerCurrentGameQuestByExt(req.Context, req.Player, req.Body.QuestExtID)
+	questExt, err := resourceExt(req.Request.PathValue("ext"), req.Body.QuestExtID)
 	if err != nil {
 		return e.ErrToApiError(err)
 	}
 
-	tasks, err := h.svc.UpdatePlayerCurrentGameQuestTasks(req.Context, req.Body.Tasks, quest)
+	quest, err := h.svc.GetPlayerCurrentGameQuestByExt(req.Context, req.Player, req.Game, questExt)
 	if err != nil {
 		return e.ErrToApiError(err)
 	}
 
-	tasksArrayFull := mapper.TaskToTaskFullInfoArray(tasks, req.Player.CurrentGame.ExtID)
+	tasks, err := h.svc.UpdatePlayerCurrentGameQuestTasks(req.Context, req.Body.Tasks, quest, req.Player.ID)
+	if err != nil {
+		return e.ErrToApiError(err)
+	}
+
+	tasksArrayFull := mapper.TaskToTaskFullInfoArray(tasks, req.Game.ExtID)
 	return httputils.Response{Status: http.StatusOK, Body: tasksArrayFull}
 }

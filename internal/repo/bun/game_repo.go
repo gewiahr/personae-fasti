@@ -23,6 +23,40 @@ func NewGameRepo(db *bun.DB) *GameRepo {
 	return &GameRepo{db: db}
 }
 
+func (r *GameRepo) FindPlayerGame(ctx context.Context, playerID int, gameExt string, includeDetails bool) (*domain.Game, error) {
+	game := new(domain.Game)
+	query := r.db.NewSelect().Model(game).
+		Where("game.ext = ? AND game.deleted IS NULL", gameExt).
+		Where("EXISTS (SELECT 1 FROM players_games WHERE game_id = game.id AND player_id = ?)", playerID).
+		Relation("Players").Relation("Settings").Relation("Quests", func(query *bun.SelectQuery) *bun.SelectQuery {
+			return query.Where("quest.deleted IS NULL AND (quest.hidden_by = 0 OR quest.hidden_by = ?)", playerID)
+		})
+	if includeDetails {
+		query.Relation("GM").Relation("Sessions").Relation("Invites")
+	}
+	if err := query.Scan(ctx); errors.Is(err, sql.ErrNoRows) {
+		return nil, repo.ErrNotFound
+	} else if err != nil {
+		return nil, err
+	}
+	return game, nil
+}
+
+func (r *GameRepo) FindResourceGame(ctx context.Context, playerID int, resourceType, resourceExt string) (*domain.Game, error) {
+	game := new(domain.Game)
+	if err := r.db.NewSelect().Model(game).ColumnExpr("game.ext, game.name").
+		Join("JOIN ? AS resource ON resource.game_id = game.id", bun.Ident(resourceType)).
+		Where("game.deleted IS NULL AND resource.ext = ? AND resource.deleted IS NULL", resourceExt).
+		Where("(resource.hidden_by = 0 OR resource.hidden_by = ?)", playerID).
+		Where("EXISTS (SELECT 1 FROM players_games WHERE game_id = game.id AND player_id = ?)", playerID).
+		Scan(ctx); errors.Is(err, sql.ErrNoRows) {
+		return nil, repo.ErrNotFound
+	} else if err != nil {
+		return nil, err
+	}
+	return game, nil
+}
+
 func (r *GameRepo) GetCurrentGame(ctx context.Context, playerCurrentGameID int) (*domain.Game, error) {
 	game := new(domain.Game)
 	err := r.db.NewSelect().
@@ -57,7 +91,7 @@ func (r *GameRepo) GetByExt(ctx context.Context, gameExt string) (*domain.Game, 
 	return game, err
 }
 
-func (r *GameRepo) Create(ctx context.Context, game *domain.Game, creatorID int, makeCurrent bool) (*domain.Game, error) {
+func (r *GameRepo) Create(ctx context.Context, game *domain.Game, creatorID int) (*domain.Game, error) {
 	err := r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewInsert().Model(game).Returning("*").Exec(ctx); err != nil {
 			return err
@@ -71,15 +105,6 @@ func (r *GameRepo) Create(ctx context.Context, game *domain.Game, creatorID int,
 		if _, err := tx.NewInsert().Model(&domain.GameImageQuota{GameID: game.ID}).Exec(ctx); err != nil {
 			return err
 		}
-		if makeCurrent {
-			if _, err := tx.NewUpdate().Model((*domain.Player)(nil)).
-				Set("current_game_id = ?", game.ID).
-				Where("id = ?", creatorID).
-				Exec(ctx); err != nil {
-				return err
-			}
-		}
-
 		return tx.NewSelect().
 			Model(game).
 			Where("game.id = ?", game.ID).
@@ -96,7 +121,7 @@ func (r *GameRepo) Create(ctx context.Context, game *domain.Game, creatorID int,
 func (r *GameRepo) UpdateByExt(ctx context.Context, game *domain.Game) (*domain.Game, error) {
 	_, err := r.db.NewUpdate().
 		Model(game).
-		Where("ext = ?", game.ExtID).
+		Where("ext = ? AND deleted IS NULL", game.ExtID).
 		Set("name = ?", game.Name).
 		Returning("*").
 		Exec(ctx)
@@ -184,37 +209,46 @@ func (r *GameRepo) CreateNewSession(ctx context.Context, game *domain.Game) (*do
 }
 
 func (r *GameRepo) EditSession(ctx context.Context, game *domain.Game, sessionUpdate *dto.SessionUpdate) (*domain.Session, error) {
-	sessionToUpdate, err := r.GetGameSessionByNumber(ctx, game.ID, sessionUpdate.Number)
-	if err != nil && err != sql.ErrNoRows {
-		return nil, err
-	}
-
-	err = r.db.RunInTx(context.Background(), &sql.TxOptions{}, func(ctx context.Context, tx bun.Tx) error {
-		sessionToUpdate.Name = sessionUpdate.Name
-
-		if _, err := tx.NewUpdate().Model(sessionToUpdate).Column("name").WherePK().Returning("*").Exec(context.Background()); err == sql.ErrNoRows {
-			return fmt.Errorf("cannot update session")
-		} else if err != nil {
+	session := new(domain.Session)
+	err := r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		err := tx.NewSelect().Model(session).
+			Where("game_id = ? AND number = ?", game.ID, sessionUpdate.Number).
+			For("UPDATE").Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return repo.ErrNotFound
+		}
+		if err != nil {
 			return err
 		}
 
-		if sessionToUpdate.Number > 0 {
-			previousSession, err := r.GetGameSessionByNumber(ctx, game.ID, sessionUpdate.Number-1)
+		session.Name = sessionUpdate.Name
+		if _, err := tx.NewUpdate().Model(session).Column("name").
+			WherePK().Where("game_id = ?", game.ID).Exec(ctx); err != nil {
+			return err
+		}
+
+		if session.Number > 0 {
+			result, err := tx.NewUpdate().Model((*domain.Session)(nil)).
+				Set("end_time = ?", sessionUpdate.StartTime).
+				Where("game_id = ? AND number = ?", game.ID, session.Number-1).
+				Exec(ctx)
 			if err != nil {
 				return err
 			}
-			previousSession.EndTime = &sessionUpdate.StartTime
-			if _, err := tx.NewUpdate().Model(previousSession).Column("end_time").WherePK().Returning("*").Exec(context.Background()); err == sql.ErrNoRows {
-				return fmt.Errorf("cannot update previous session end time")
-			} else if err != nil {
+			rows, err := result.RowsAffected()
+			if err != nil {
 				return err
 			}
+			if rows == 0 {
+				return repo.ErrNotFound
+			}
 		}
-
 		return nil
 	})
-
-	return sessionToUpdate, nil
+	if err != nil {
+		return nil, err
+	}
+	return session, nil
 }
 
 func (r *GameRepo) RemoveLastSession(ctx context.Context, game *domain.Game) error {
@@ -314,7 +348,7 @@ func (r *GameRepo) UpdateGameSettings(ctx context.Context, gameID int, settingsU
 		AllowAllEditRecords: settingsUpdate.AllowAllEditRecords,
 	}
 
-	_, err := r.db.NewUpdate().Model(&gameSettings).Column("allow_all_edit_records").WherePK().Returning("*").Exec(context.Background(), &gameSettings)
+	_, err := r.db.NewUpdate().Model(gameSettings).Column("allow_all_edit_records").WherePK().Returning("*").Exec(ctx)
 	if err != nil {
 		return nil, err
 	}

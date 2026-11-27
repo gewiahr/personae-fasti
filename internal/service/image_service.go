@@ -37,8 +37,8 @@ func NewImageService(images repo.ImageRepository, entities repo.EntitiesReposito
 	return &ImageService{images: images, entities: entities, storage: storage}
 }
 
-func (s *ImageService) List(ctx context.Context, player *domain.Player, entityType, entityExt string) ([]dto.ImageInfo, error) {
-	entityID, hiddenBy, err := s.resolveEntityByExt(ctx, player.CurrentGameID, entityType, entityExt)
+func (s *ImageService) List(ctx context.Context, player *domain.Player, game *domain.Game, entityType, entityExt string) ([]dto.ImageInfo, error) {
+	entityID, hiddenBy, err := s.resolveEntityByExt(ctx, game.ID, entityType, entityExt)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func (s *ImageService) List(ctx context.Context, player *domain.Player, entityTy
 		return nil, err
 	}
 
-	images, err := s.images.ListByEntity(ctx, player.CurrentGameID, entityType, entityID)
+	images, err := s.images.ListByEntity(ctx, game.ID, entityType, entityID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения изображений", err)
 	}
@@ -57,8 +57,8 @@ func (s *ImageService) List(ctx context.Context, player *domain.Player, entityTy
 	return result, nil
 }
 
-func (s *ImageService) CreateExternal(ctx context.Context, player *domain.Player, entityType, entityExt, rawURL string) (*dto.ImageInfo, error) {
-	entityID, hiddenBy, err := s.resolveEntityByExt(ctx, player.CurrentGameID, entityType, entityExt)
+func (s *ImageService) CreateExternal(ctx context.Context, player *domain.Player, game *domain.Game, entityType, entityExt, rawURL string) (*dto.ImageInfo, error) {
+	entityID, hiddenBy, err := s.resolveEntityByExt(ctx, game.ID, entityType, entityExt)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +73,7 @@ func (s *ImageService) CreateExternal(ctx context.Context, player *domain.Player
 	image, err := s.images.CreateExternal(ctx, &domain.Image{
 		EntityType:  entityType,
 		EntityID:    entityID,
-		GameID:      player.CurrentGameID,
+		GameID:      game.ID,
 		UploadedBy:  player.ID,
 		SourceType:  domain.ImageSourceExternal,
 		ExternalURL: externalURL,
@@ -86,15 +86,15 @@ func (s *ImageService) CreateExternal(ctx context.Context, player *domain.Player
 	return &info, nil
 }
 
-func (s *ImageService) Upload(ctx context.Context, player *domain.Player, entityType, entityExt string, reader io.Reader, fileSize int64) (*dto.ImageInfo, error) {
-	entityID, hiddenBy, err := s.resolveEntityByExt(ctx, player.CurrentGameID, entityType, entityExt)
+func (s *ImageService) Upload(ctx context.Context, player *domain.Player, game *domain.Game, entityType, entityExt string, reader io.Reader, fileSize int64) (*dto.ImageInfo, error) {
+	entityID, hiddenBy, err := s.resolveEntityByExt(ctx, game.ID, entityType, entityExt)
 	if err != nil {
 		return nil, err
 	}
 	if err := ensureHiddenContentEditable(hiddenBy, player.ID); err != nil {
 		return nil, err
 	}
-	quota, err := s.images.GetQuota(ctx, player.CurrentGameID)
+	quota, err := s.images.GetQuota(ctx, game.ID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения квоты изображений", err)
 	}
@@ -116,15 +116,15 @@ func (s *ImageService) Upload(ctx context.Context, player *domain.Player, entity
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка создания идентификатора изображения", err)
 	}
-	if player.CurrentGame == nil || player.CurrentGame.ExtID == "" {
+	if game == nil || game.ExtID == "" {
 		return nil, e.NewInternalError("Текущая игра не загружена", fmt.Errorf("current game ext is missing"))
 	}
-	baseKey := fmt.Sprintf("img/%s/%s/%s/%s", player.CurrentGame.ExtID, entityType, entityExt, imageExt)
+	baseKey := fmt.Sprintf("img/%s/%s/%s/%s", game.ExtID, entityType, entityExt, imageExt)
 	image := &domain.Image{
 		ExtID:       imageExt,
 		EntityType:  entityType,
 		EntityID:    entityID,
-		GameID:      player.CurrentGameID,
+		GameID:      game.ID,
 		UploadedBy:  player.ID,
 		SourceType:  domain.ImageSourceUploaded,
 		StorageKey:  baseKey + ".webp",
@@ -177,8 +177,8 @@ func (s *ImageService) uploadRepoError(err error) error {
 	}
 }
 
-func (s *ImageService) SetMain(ctx context.Context, player *domain.Player, imageExt string) (*dto.ImageInfo, error) {
-	image, err := s.getEditableImage(ctx, player, imageExt, false)
+func (s *ImageService) SetMain(ctx context.Context, player *domain.Player, game *domain.Game, imageExt string) (*dto.ImageInfo, error) {
+	image, err := s.getEditableImage(ctx, player, game, imageExt, false)
 	if err != nil {
 		return nil, err
 	}
@@ -193,8 +193,8 @@ func (s *ImageService) SetMain(ctx context.Context, player *domain.Player, image
 	return &info, nil
 }
 
-func (s *ImageService) Delete(ctx context.Context, player *domain.Player, imageExt string) error {
-	image, err := s.getEditableImage(ctx, player, imageExt, true)
+func (s *ImageService) Delete(ctx context.Context, player *domain.Player, game *domain.Game, imageExt string) error {
+	image, err := s.getEditableImage(ctx, player, game, imageExt, true)
 	if err != nil {
 		return err
 	}
@@ -219,8 +219,8 @@ func (s *ImageService) Delete(ctx context.Context, player *domain.Player, imageE
 	return nil
 }
 
-func (s *ImageService) GetQuota(ctx context.Context, player *domain.Player) (*dto.GameImageQuota, error) {
-	quota, err := s.images.GetQuota(ctx, player.CurrentGameID)
+func (s *ImageService) GetQuota(ctx context.Context, player *domain.Player, game *domain.Game) (*dto.GameImageQuota, error) {
+	quota, err := s.images.GetQuota(ctx, game.ID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения квоты изображений", err)
 	}
@@ -234,18 +234,18 @@ func (s *ImageService) GetQuota(ctx context.Context, player *domain.Player) (*dt
 	}, nil
 }
 
-func (s *ImageService) getEditableImage(ctx context.Context, player *domain.Player, imageExt string, includeDeletedUploads bool) (*domain.Image, error) {
+func (s *ImageService) getEditableImage(ctx context.Context, player *domain.Player, game *domain.Game, imageExt string, includeDeletedUploads bool) (*domain.Image, error) {
 	if imageExt == "" {
 		return nil, e.NewNotFoundError("Изображение не найдено")
 	}
-	image, err := s.images.GetByExt(ctx, player.CurrentGameID, imageExt, includeDeletedUploads)
+	image, err := s.images.GetByExt(ctx, game.ID, imageExt, includeDeletedUploads)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения изображения", err)
 	}
 	if image == nil {
 		return nil, e.NewNotFoundError("Изображение не найдено")
 	}
-	_, hiddenBy, err := s.resolveEntityByID(ctx, player.CurrentGameID, image.EntityType, image.EntityID)
+	_, hiddenBy, err := s.resolveEntityByID(ctx, game.ID, image.EntityType, image.EntityID)
 	if err != nil {
 		return nil, err
 	}

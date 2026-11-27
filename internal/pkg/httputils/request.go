@@ -12,6 +12,7 @@ type RequestData[Body any] struct {
 	Context context.Context
 	Body    Body
 	Player  *domain.Player
+	Game    *domain.Game
 	Query   url.Values
 	Request *http.Request
 }

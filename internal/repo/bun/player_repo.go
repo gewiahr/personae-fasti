@@ -24,10 +24,6 @@ func (r *PlayerRepo) GetByID(ctx context.Context, id int) (*domain.Player, error
 		Model(player).
 		WherePK().
 		Relation("RegData").
-		Relation("CurrentGame").
-		Relation("CurrentGame.Settings").
-		Relation("CurrentGame.Players").
-		Relation("CurrentGame.Quests").
 		Scan(ctx)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -40,22 +36,14 @@ func (r *PlayerRepo) GetByID(ctx context.Context, id int) (*domain.Player, error
 // TODO: add time and deletion verification
 func (r *PlayerRepo) GetByToken(ctx context.Context, tokenHash string) (*domain.Player, error) {
 	token := new(domain.Token)
-	err := r.db.NewSelect().
-		Model(token).
-		Where("token_hash = ?", tokenHash).
-		Relation("Player").
-		Relation("Player.RegData").
-		Relation("Player.CurrentGame").
-		Relation("Player.CurrentGame.Settings").
-		Relation("Player.CurrentGame.Players").
-		Relation("Player.CurrentGame.Quests").
-		Scan(ctx)
+	err := r.db.NewSelect().Model(token).Where("token_hash = ?", tokenHash).
+		Relation("Player").Relation("Player.RegData").Scan(ctx)
 	if err == sql.ErrNoRows {
 		return nil, e.NewNotFoundError("")
 	} else if err != nil {
 		return nil, err
 	}
-	if token == nil {
+	if token.Player == nil {
 		return nil, e.NewNotFoundError("")
 	}
 	return token.Player, nil
@@ -67,10 +55,6 @@ func (r *PlayerRepo) GetByUsername(ctx context.Context, username string) (*domai
 		Model(player).
 		Where("LOWER(username) = LOWER(?)", username).
 		Relation("RegData").
-		Relation("CurrentGame").
-		Relation("CurrentGame.Settings").
-		Relation("CurrentGame.Players").
-		Relation("CurrentGame.Quests").
 		Scan(ctx)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -136,25 +120,12 @@ func (r *PlayerRepo) GetPlayerWithGames(ctx context.Context, playerID int) (*dom
 	err := r.db.NewSelect().
 		Model(player).
 		WherePK().
+		Relation("Games", func(query *bun.SelectQuery) *bun.SelectQuery {
+			return query.Where("game.deleted IS NULL")
+		}).
 		Relation("Games.GM").
 		Relation("Invites.GM").
-		Relation("CurrentGame.GM").
-		Relation("CurrentGame.Settings").
 		Scan(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return player, nil
-}
-
-func (r *PlayerRepo) ChangeCurrentGame(ctx context.Context, playerID, gameID int) (*domain.Player, error) {
-	player := &domain.Player{ID: playerID}
-	_, err := r.db.NewUpdate().
-		Model(player).
-		WherePK().
-		Set("current_game_id = ?", gameID).
-		Returning("*").
-		Exec(ctx, player)
 	if err != nil {
 		return nil, err
 	}
@@ -214,16 +185,6 @@ func (r *PlayerRepo) AddPlayerToGame(ctx context.Context, playerID, gameID int) 
 			GameID:   gameID,
 		}
 		if _, err := tx.NewInsert().Model(&newPlayerGame).Returning("*").Exec(ctx, &newPlayerGame); err != nil {
-			return err
-		}
-
-		player := &domain.Player{ID: playerID}
-		if _, err := tx.NewUpdate().
-			Model(player).
-			Set("current_game_id = ?", gameID).
-			WherePK().
-			Where("COALESCE(current_game_id, 0) = 0").
-			Exec(ctx); err != nil {
 			return err
 		}
 

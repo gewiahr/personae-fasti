@@ -144,6 +144,9 @@ func (s *BunStorage) Migrate(ctx context.Context) error {
 	if err := s.applyCaseInsensitiveUsernameMigration(ctx); err != nil {
 		return err
 	}
+	if err := s.applyRemoveCurrentGameMigration(ctx); err != nil {
+		return err
+	}
 
 	_, err = s.db.NewCreateIndex().
 		IfNotExists().
@@ -221,6 +224,30 @@ const inviteSenderMigration = "20260903_invite_sender"
 const publicRecordExtMigration = "20260904_public_record_ext"
 
 const caseInsensitiveUsernameMigration = "20260905_case_insensitive_username"
+
+const removeCurrentGameMigration = "20261127_remove_player_current_game"
+
+func (s *BunStorage) applyRemoveCurrentGameMigration(ctx context.Context) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtext(?))", removeCurrentGameMigration); err != nil {
+			return fmt.Errorf("lock current game migration: %w", err)
+		}
+		var applied bool
+		if err := tx.NewSelect().ColumnExpr("EXISTS (SELECT 1 FROM schema_migration WHERE name = ?)", removeCurrentGameMigration).Scan(ctx, &applied); err != nil {
+			return fmt.Errorf("check current game migration: %w", err)
+		}
+		if applied {
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx, "ALTER TABLE player DROP COLUMN IF EXISTS current_game_id"); err != nil {
+			return fmt.Errorf("remove current game column: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migration (name) VALUES (?)", removeCurrentGameMigration); err != nil {
+			return fmt.Errorf("record current game migration: %w", err)
+		}
+		return nil
+	})
+}
 
 func (s *BunStorage) applyCaseInsensitiveUsernameMigration(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, `

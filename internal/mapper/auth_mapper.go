@@ -21,9 +21,6 @@ func FormLoginInfoResponse(auth string, player *domain.Player) *dto.LoginInfo {
 		}
 	}
 
-	if player.CurrentGame != nil {
-		loginInfo.Player.CurrentGameExtID = player.CurrentGame.ExtID
-	}
 
 	return &loginInfo
 }

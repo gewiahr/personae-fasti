@@ -2,8 +2,6 @@ package service
 
 import (
 	"context"
-	"database/sql"
-	"fmt"
 	"personae-fasti/internal/domain"
 	e "personae-fasti/internal/pkg/errorutils"
 	"personae-fasti/internal/repo"
@@ -19,52 +17,6 @@ func NewPlayerService(playerRepo repo.PlayerRepository, gameRepo repo.GameReposi
 		playerRepo: playerRepo,
 		gameRepo:   gameRepo,
 	}
-}
-
-func (s *PlayerService) GetPlayerCurrentGame(ctx context.Context, player *domain.Player) (*domain.Game, error) {
-	game, err := s.gameRepo.GetCurrentGame(ctx, player.CurrentGameID)
-	if err == sql.ErrNoRows {
-		return nil, e.NewNotFoundError("Нет текущей игры")
-	} else if err != nil {
-		return nil, e.NewInternalError("Ошибка получения данных текущей игры", err)
-	}
-	return game, nil
-}
-
-func (s *PlayerService) ChangePlayerCurrentGame(ctx context.Context, player *domain.Player, gameExt string) (*domain.Game, error) {
-	p, err := s.playerRepo.GetPlayerWithGames(ctx, player.ID)
-	if err != nil {
-		return nil, e.NewInternalError("Ошибка получения данных игрока", err)
-	}
-
-	var game *domain.Game
-	for _, playerGame := range p.Games {
-		if playerGame.ExtID == gameExt {
-			player, err = s.playerRepo.ChangeCurrentGame(ctx, player.ID, playerGame.ID)
-			if err != nil {
-				return nil, e.NewInternalError("Ошибка изменения текущей игры", err)
-			}
-
-			game, err = s.GetPlayerCurrentGame(ctx, player)
-			if err != nil {
-				return nil, e.NewInternalError("Ошибка получения данных игрока", err)
-			}
-
-			break
-		}
-	}
-
-	if game == nil {
-		return nil, e.NewForbiddenError(fmt.Sprintf("Игрок не состоит в игре %s", gameExt))
-	}
-
-	// TODO: transaction
-	game, err = s.GetPlayerCurrentGame(ctx, player)
-	if err != nil {
-		return nil, e.NewInternalError("Ошибка получения данных текущей игры", err)
-	}
-
-	return game, nil
 }
 
 func (s *PlayerService) GetPlayerSettings(ctx context.Context, player *domain.Player) (*domain.Player, error) {

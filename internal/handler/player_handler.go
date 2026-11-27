@@ -17,37 +17,6 @@ func NewPlayerHandler(svc *service.PlayerService) *PlayerHandler {
 	return &PlayerHandler{svc: svc}
 }
 
-// GetPlayerCurrentGame handles GET /player/currentGame (protected).
-func (h *PlayerHandler) GetPlayerCurrentGame(req httputils.RequestData[dto.NoBody]) httputils.Responder {
-	currentGame, err := h.svc.GetPlayerCurrentGame(req.Context, req.Player)
-	if err != nil {
-		return e.ErrToApiError(err)
-	}
-
-	currentGameFull := mapper.GameToGameFull(currentGame)
-	return httputils.Response{Status: http.StatusOK, Body: currentGameFull}
-}
-
-// ChangePlayerCurrentGame handles PUT /player/currentGame/{gameExt} (protected).
-func (h *PlayerHandler) ChangePlayerCurrentGame(req httputils.RequestData[dto.NoBody]) httputils.Responder {
-	gameExt := req.Request.PathValue("gameExt")
-	if gameExt == "" {
-		return e.NewApiError(http.StatusBadRequest, "gameID cannot be empty")
-	}
-
-	if gameExt == req.Player.CurrentGame.ExtID {
-		return e.NewApiError(http.StatusBadRequest, "error changing current game: this game is already current")
-	}
-
-	currentGame, err := h.svc.ChangePlayerCurrentGame(req.Context, req.Player, gameExt)
-	if err != nil {
-		return e.ErrToApiError(err)
-	}
-
-	currentGameFull := mapper.GameToGameFull(currentGame)
-	return httputils.Response{Status: http.StatusOK, Body: currentGameFull}
-}
-
 // GetPlayerSettings handles GET /player/settings (protected).
 func (h *PlayerHandler) GetPlayerSettings(req httputils.RequestData[dto.NoBody]) httputils.Responder {
 	player, err := h.svc.GetPlayerSettings(req.Context, req.Player)
@@ -55,12 +24,7 @@ func (h *PlayerHandler) GetPlayerSettings(req httputils.RequestData[dto.NoBody])
 		return e.ErrToApiError(err)
 	}
 
-	var currentGame *dto.GameFull
-	if player.CurrentGame != nil {
-		currentGame = mapper.GameToGameFull(player.CurrentGame)
-	}
-
-	var invites []dto.GameInvite
+	invites := make([]dto.GameInvite, 0)
 	if len(player.Invites) > 0 {
 		playerInvites, err := h.svc.GetPlayerInvites(req.Context, player)
 		if err != nil {
@@ -71,7 +35,6 @@ func (h *PlayerHandler) GetPlayerSettings(req httputils.RequestData[dto.NoBody])
 	}
 
 	return httputils.Response{Status: http.StatusOK, Body: dto.PlayerSettingsResponse{
-		CurrentGame:   currentGame,
 		PlayerGames:   mapper.GameToGameBriefArray(player.Games),
 		PlayerInvites: invites,
 	}}

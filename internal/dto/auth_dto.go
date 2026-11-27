@@ -14,7 +14,6 @@ type LoginInfo struct {
 type LoginPlayerInfo struct {
 	ExtID            string                   `json:"ext"`
 	Username         string                   `json:"username"`
-	CurrentGameExtID string                   `json:"gameExt,omitzero"`
 	Settings         *LoginPlayerInfoSettings `json:"settings"`
 }
 

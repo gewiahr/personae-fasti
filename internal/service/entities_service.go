@@ -22,32 +22,32 @@ func NewEntitiesService(repo repo.EntitiesRepository, recordRepo repo.RecordRepo
 	}
 }
 
-func (s *EntitiesService) GetPlayerCurrentGameChars(ctx context.Context, player *domain.Player) ([]domain.Char, error) {
-	gameChars, err := s.repo.GetCurrentGameCharList(ctx, player.CurrentGameID, player.ID)
+func (s *EntitiesService) GetPlayerCurrentGameChars(ctx context.Context, player *domain.Player, game *domain.Game) ([]domain.Char, error) {
+	gameChars, err := s.repo.GetCurrentGameCharList(ctx, game.ID, player.ID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения данных текущей игры", err)
 	}
 	return gameChars, nil
 }
 
-func (s *EntitiesService) GetPlayerCurrentGameNPCs(ctx context.Context, player *domain.Player) ([]domain.NPC, error) {
-	npcList, err := s.repo.GetCurrentGameNPCList(ctx, player.CurrentGameID, player.ID)
+func (s *EntitiesService) GetPlayerCurrentGameNPCs(ctx context.Context, player *domain.Player, game *domain.Game) ([]domain.NPC, error) {
+	npcList, err := s.repo.GetCurrentGameNPCList(ctx, game.ID, player.ID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения данных текущей игры", err)
 	}
 	return npcList, nil
 }
 
-func (s *EntitiesService) GetPlayerCurrentGameLocations(ctx context.Context, player *domain.Player) ([]domain.Location, error) {
-	locationList, err := s.repo.GetCurrentGameLocationList(ctx, player.CurrentGameID, player.ID)
+func (s *EntitiesService) GetPlayerCurrentGameLocations(ctx context.Context, player *domain.Player, game *domain.Game) ([]domain.Location, error) {
+	locationList, err := s.repo.GetCurrentGameLocationList(ctx, game.ID, player.ID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения данных текущей игры", err)
 	}
 	return locationList, nil
 }
 
-func (s *EntitiesService) GetPlayerCurrentGameCharByID(ctx context.Context, player *domain.Player, charID int) (*domain.Char, error) {
-	char, err := s.repo.GetCurrentGameCharByID(ctx, player.CurrentGameID, charID)
+func (s *EntitiesService) GetPlayerCurrentGameCharByID(ctx context.Context, player *domain.Player, game *domain.Game, charID int) (*domain.Char, error) {
+	char, err := s.repo.GetCurrentGameCharByID(ctx, game.ID, charID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения данных персонажа", err)
 	} else if char == nil {
@@ -57,7 +57,7 @@ func (s *EntitiesService) GetPlayerCurrentGameCharByID(ctx context.Context, play
 	}
 
 	if len(char.Records) > 0 {
-		char.Records, err = s.recordRepo.FilterAllowedRecords(ctx, char.Records, player.ID)
+		char.Records, err = s.recordRepo.FilterAllowedRecords(ctx, char.Records, game.ID, player.ID)
 		if err != nil {
 			return nil, e.NewInternalError("Ошибка получения записей персонажа", err)
 		}
@@ -66,8 +66,8 @@ func (s *EntitiesService) GetPlayerCurrentGameCharByID(ctx context.Context, play
 	return char, nil
 }
 
-func (s *EntitiesService) GetPlayerCurrentGameCharByExt(ctx context.Context, player *domain.Player, charExt string) (*domain.Char, error) {
-	char, err := s.repo.GetCurrentGameCharByExt(ctx, player.CurrentGameID, charExt)
+func (s *EntitiesService) GetPlayerCurrentGameCharByExt(ctx context.Context, player *domain.Player, game *domain.Game, charExt string) (*domain.Char, error) {
+	char, err := s.repo.GetCurrentGameCharByExt(ctx, game.ID, charExt)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения данных персонажа", err)
 	} else if char == nil {
@@ -76,13 +76,13 @@ func (s *EntitiesService) GetPlayerCurrentGameCharByExt(ctx context.Context, pla
 		return nil, err
 	}
 	if len(char.Records) > 0 {
-		char.Records, err = s.recordRepo.FilterAllowedRecords(ctx, char.Records, player.ID)
+		char.Records, err = s.recordRepo.FilterAllowedRecords(ctx, char.Records, game.ID, player.ID)
 	}
 	return char, err
 }
 
-func (s *EntitiesService) GetPlayerCurrentGameNPCByID(ctx context.Context, player *domain.Player, npcID int) (*domain.NPC, error) {
-	npc, err := s.repo.GetCurrentGameNPCByID(ctx, player.CurrentGameID, npcID)
+func (s *EntitiesService) GetPlayerCurrentGameNPCByID(ctx context.Context, player *domain.Player, game *domain.Game, npcID int) (*domain.NPC, error) {
+	npc, err := s.repo.GetCurrentGameNPCByID(ctx, game.ID, npcID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения данных персонажа", err)
 	} else if npc == nil {
@@ -92,7 +92,7 @@ func (s *EntitiesService) GetPlayerCurrentGameNPCByID(ctx context.Context, playe
 	}
 
 	if len(npc.Records) > 0 {
-		npc.Records, err = s.recordRepo.FilterAllowedRecords(ctx, npc.Records, player.ID)
+		npc.Records, err = s.recordRepo.FilterAllowedRecords(ctx, npc.Records, game.ID, player.ID)
 		if err != nil {
 			return nil, e.NewInternalError("Ошибка получения записей персонажа", err)
 		}
@@ -101,8 +101,8 @@ func (s *EntitiesService) GetPlayerCurrentGameNPCByID(ctx context.Context, playe
 	return npc, nil
 }
 
-func (s *EntitiesService) GetPlayerCurrentGameNPCByExt(ctx context.Context, player *domain.Player, npcExt string) (*domain.NPC, error) {
-	npc, err := s.repo.GetCurrentGameNPCByExt(ctx, player.CurrentGameID, npcExt)
+func (s *EntitiesService) GetPlayerCurrentGameNPCByExt(ctx context.Context, player *domain.Player, game *domain.Game, npcExt string) (*domain.NPC, error) {
+	npc, err := s.repo.GetCurrentGameNPCByExt(ctx, game.ID, npcExt)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения данных персонажа", err)
 	} else if npc == nil {
@@ -111,13 +111,13 @@ func (s *EntitiesService) GetPlayerCurrentGameNPCByExt(ctx context.Context, play
 		return nil, err
 	}
 	if len(npc.Records) > 0 {
-		npc.Records, err = s.recordRepo.FilterAllowedRecords(ctx, npc.Records, player.ID)
+		npc.Records, err = s.recordRepo.FilterAllowedRecords(ctx, npc.Records, game.ID, player.ID)
 	}
 	return npc, err
 }
 
-func (s *EntitiesService) GetPlayerCurrentGameLocationByID(ctx context.Context, player *domain.Player, locationID int) (*domain.Location, error) {
-	location, err := s.repo.GetCurrentGameLocationByID(ctx, player.CurrentGameID, locationID)
+func (s *EntitiesService) GetPlayerCurrentGameLocationByID(ctx context.Context, player *domain.Player, game *domain.Game, locationID int) (*domain.Location, error) {
+	location, err := s.repo.GetCurrentGameLocationByID(ctx, game.ID, locationID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения данных локации", err)
 	} else if location == nil {
@@ -127,7 +127,7 @@ func (s *EntitiesService) GetPlayerCurrentGameLocationByID(ctx context.Context, 
 	}
 
 	if len(location.Records) > 0 {
-		location.Records, err = s.recordRepo.FilterAllowedRecords(ctx, location.Records, player.ID)
+		location.Records, err = s.recordRepo.FilterAllowedRecords(ctx, location.Records, game.ID, player.ID)
 		if err != nil {
 			return nil, e.NewInternalError("Ошибка получения записей локации", err)
 		}
@@ -136,8 +136,8 @@ func (s *EntitiesService) GetPlayerCurrentGameLocationByID(ctx context.Context, 
 	return location, nil
 }
 
-func (s *EntitiesService) GetPlayerCurrentGameLocationByExt(ctx context.Context, player *domain.Player, locationExt string) (*domain.Location, error) {
-	location, err := s.repo.GetCurrentGameLocationByExt(ctx, player.CurrentGameID, locationExt)
+func (s *EntitiesService) GetPlayerCurrentGameLocationByExt(ctx context.Context, player *domain.Player, game *domain.Game, locationExt string) (*domain.Location, error) {
+	location, err := s.repo.GetCurrentGameLocationByExt(ctx, game.ID, locationExt)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения данных локации", err)
 	} else if location == nil {
@@ -146,13 +146,13 @@ func (s *EntitiesService) GetPlayerCurrentGameLocationByExt(ctx context.Context,
 		return nil, err
 	}
 	if len(location.Records) > 0 {
-		location.Records, err = s.recordRepo.FilterAllowedRecords(ctx, location.Records, player.ID)
+		location.Records, err = s.recordRepo.FilterAllowedRecords(ctx, location.Records, game.ID, player.ID)
 	}
 	return location, err
 }
 
-func (s *EntitiesService) GetPlayerCurrentGameLocationChildrenByID(ctx context.Context, player *domain.Player, locationID int) ([]domain.Location, error) {
-	locations, err := s.repo.GetCurrentGameLocationChildrenByID(ctx, player.CurrentGameID, locationID)
+func (s *EntitiesService) GetPlayerCurrentGameLocationChildrenByID(ctx context.Context, player *domain.Player, game *domain.Game, locationID int) ([]domain.Location, error) {
+	locations, err := s.repo.GetCurrentGameLocationChildrenByID(ctx, game.ID, locationID, player.ID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения записей дочерних локаций", err)
 	}
@@ -160,7 +160,7 @@ func (s *EntitiesService) GetPlayerCurrentGameLocationChildrenByID(ctx context.C
 	return locations, nil
 }
 
-func (s *EntitiesService) PostPlayerCurrentGameChar(ctx context.Context, player *domain.Player, charCreate *dto.CharCreate) (*domain.Char, error) {
+func (s *EntitiesService) PostPlayerCurrentGameChar(ctx context.Context, player *domain.Player, game *domain.Game, charCreate *dto.CharCreate) (*domain.Char, error) {
 	if err := normalizeAndValidateEntity(&charCreate.Name, &charCreate.Title, charCreate.Description); err != nil {
 		return nil, err
 	}
@@ -169,7 +169,7 @@ func (s *EntitiesService) PostPlayerCurrentGameChar(ctx context.Context, player 
 		Title:       charCreate.Title,
 		Description: charCreate.Description,
 		PlayerID:    player.ID,
-		GameID:      player.CurrentGameID,
+		GameID:      game.ID,
 		HiddenBy:    gewiutils.TernaryInt(charCreate.Hidden, player.ID, 0),
 	}
 
@@ -183,7 +183,7 @@ func (s *EntitiesService) PostPlayerCurrentGameChar(ctx context.Context, player 
 	}
 
 	if len(char.Records) > 0 {
-		char.Records, err = s.recordRepo.FilterAllowedRecords(ctx, char.Records, player.ID)
+		char.Records, err = s.recordRepo.FilterAllowedRecords(ctx, char.Records, game.ID, player.ID)
 		if err != nil {
 			return nil, e.NewInternalError("Ошибка получения записей персонажа", err)
 		}
@@ -192,7 +192,7 @@ func (s *EntitiesService) PostPlayerCurrentGameChar(ctx context.Context, player 
 	return char, nil
 }
 
-func (s *EntitiesService) PostPlayerCurrentGameNPC(ctx context.Context, player *domain.Player, npcCreate *dto.NPCCreate) (*domain.NPC, error) {
+func (s *EntitiesService) PostPlayerCurrentGameNPC(ctx context.Context, player *domain.Player, game *domain.Game, npcCreate *dto.NPCCreate) (*domain.NPC, error) {
 	if err := normalizeAndValidateEntity(&npcCreate.Name, &npcCreate.Title, npcCreate.Description); err != nil {
 		return nil, err
 	}
@@ -200,7 +200,7 @@ func (s *EntitiesService) PostPlayerCurrentGameNPC(ctx context.Context, player *
 		Name:        npcCreate.Name,
 		Title:       npcCreate.Title,
 		Description: npcCreate.Description,
-		GameID:      player.CurrentGameID,
+		GameID:      game.ID,
 		HiddenBy:    gewiutils.TernaryInt(npcCreate.Hidden, player.ID, 0),
 	}
 
@@ -214,7 +214,7 @@ func (s *EntitiesService) PostPlayerCurrentGameNPC(ctx context.Context, player *
 	}
 
 	if len(npc.Records) > 0 {
-		npc.Records, err = s.recordRepo.FilterAllowedRecords(ctx, npc.Records, player.ID)
+		npc.Records, err = s.recordRepo.FilterAllowedRecords(ctx, npc.Records, game.ID, player.ID)
 		if err != nil {
 			return nil, e.NewInternalError("Ошибка получения записей персонажа", err)
 		}
@@ -223,11 +223,11 @@ func (s *EntitiesService) PostPlayerCurrentGameNPC(ctx context.Context, player *
 	return npc, nil
 }
 
-func (s *EntitiesService) PostPlayerCurrentGameLocation(ctx context.Context, player *domain.Player, locationCreate *dto.LocationCreate) (*domain.Location, error) {
+func (s *EntitiesService) PostPlayerCurrentGameLocation(ctx context.Context, player *domain.Player, game *domain.Game, locationCreate *dto.LocationCreate) (*domain.Location, error) {
 	if err := normalizeAndValidateEntity(&locationCreate.Name, &locationCreate.Title, locationCreate.Description); err != nil {
 		return nil, err
 	}
-	parentID, err := s.resolveLocationParent(ctx, player, locationCreate.ParentExtID, "")
+	parentID, err := s.resolveLocationParent(ctx, player, game, locationCreate.ParentExtID, "")
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +235,7 @@ func (s *EntitiesService) PostPlayerCurrentGameLocation(ctx context.Context, pla
 		Name:        locationCreate.Name,
 		Title:       locationCreate.Title,
 		Description: locationCreate.Description,
-		GameID:      player.CurrentGameID,
+		GameID:      game.ID,
 		ParentID:    parentID,
 		HiddenBy:    gewiutils.TernaryInt(locationCreate.Hidden, player.ID, 0),
 	}
@@ -250,7 +250,7 @@ func (s *EntitiesService) PostPlayerCurrentGameLocation(ctx context.Context, pla
 	}
 
 	if len(location.Records) > 0 {
-		location.Records, err = s.recordRepo.FilterAllowedRecords(ctx, location.Records, player.ID)
+		location.Records, err = s.recordRepo.FilterAllowedRecords(ctx, location.Records, game.ID, player.ID)
 		if err != nil {
 			return nil, e.NewInternalError("Ошибка получения записей локации", err)
 		}
@@ -259,8 +259,8 @@ func (s *EntitiesService) PostPlayerCurrentGameLocation(ctx context.Context, pla
 	return location, nil
 }
 
-func (s *EntitiesService) EditPlayerCurrentGameChar(ctx context.Context, player *domain.Player, charUpdate *dto.CharUpdate) (*domain.Char, error) {
-	existing, err := s.repo.GetCurrentGameCharByExt(ctx, player.CurrentGameID, charUpdate.ExtID)
+func (s *EntitiesService) EditPlayerCurrentGameChar(ctx context.Context, player *domain.Player, game *domain.Game, charUpdate *dto.CharUpdate) (*domain.Char, error) {
+	existing, err := s.repo.GetCurrentGameCharByExt(ctx, game.ID, charUpdate.ExtID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения данных персонажа", err)
 	} else if existing == nil {
@@ -272,7 +272,7 @@ func (s *EntitiesService) EditPlayerCurrentGameChar(ctx context.Context, player 
 		return nil, err
 	}
 
-	char, err := s.repo.EditChar(ctx, charUpdate, player.ID, player.CurrentGameID)
+	char, err := s.repo.EditChar(ctx, charUpdate, player.ID, game.ID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения данных персонажа", err)
 	} else if char == nil {
@@ -280,7 +280,7 @@ func (s *EntitiesService) EditPlayerCurrentGameChar(ctx context.Context, player 
 	}
 
 	if len(char.Records) > 0 {
-		char.Records, err = s.recordRepo.FilterAllowedRecords(ctx, char.Records, player.ID)
+		char.Records, err = s.recordRepo.FilterAllowedRecords(ctx, char.Records, game.ID, player.ID)
 		if err != nil {
 			return nil, e.NewInternalError("Ошибка получения записей персонажа", err)
 		}
@@ -289,8 +289,8 @@ func (s *EntitiesService) EditPlayerCurrentGameChar(ctx context.Context, player 
 	return char, nil
 }
 
-func (s *EntitiesService) EditPlayerCurrentGameNPC(ctx context.Context, player *domain.Player, NPCUpdate *dto.NPCUpdate) (*domain.NPC, error) {
-	existing, err := s.repo.GetCurrentGameNPCByExt(ctx, player.CurrentGameID, NPCUpdate.ExtID)
+func (s *EntitiesService) EditPlayerCurrentGameNPC(ctx context.Context, player *domain.Player, game *domain.Game, NPCUpdate *dto.NPCUpdate) (*domain.NPC, error) {
+	existing, err := s.repo.GetCurrentGameNPCByExt(ctx, game.ID, NPCUpdate.ExtID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения данных персонажа", err)
 	} else if existing == nil {
@@ -302,7 +302,7 @@ func (s *EntitiesService) EditPlayerCurrentGameNPC(ctx context.Context, player *
 		return nil, err
 	}
 
-	npc, err := s.repo.EditNPC(ctx, NPCUpdate, player.ID, player.CurrentGameID)
+	npc, err := s.repo.EditNPC(ctx, NPCUpdate, player.ID, game.ID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения данных персонажа", err)
 	} else if npc == nil {
@@ -310,7 +310,7 @@ func (s *EntitiesService) EditPlayerCurrentGameNPC(ctx context.Context, player *
 	}
 
 	if len(npc.Records) > 0 {
-		npc.Records, err = s.recordRepo.FilterAllowedRecords(ctx, npc.Records, player.ID)
+		npc.Records, err = s.recordRepo.FilterAllowedRecords(ctx, npc.Records, game.ID, player.ID)
 		if err != nil {
 			return nil, e.NewInternalError("Ошибка получения записей персонажа", err)
 		}
@@ -319,8 +319,8 @@ func (s *EntitiesService) EditPlayerCurrentGameNPC(ctx context.Context, player *
 	return npc, nil
 }
 
-func (s *EntitiesService) EditPlayerCurrentGameLocation(ctx context.Context, player *domain.Player, locationUpdate *dto.LocationUpdate) (*domain.Location, error) {
-	existing, err := s.repo.GetCurrentGameLocationByExt(ctx, player.CurrentGameID, locationUpdate.ExtID)
+func (s *EntitiesService) EditPlayerCurrentGameLocation(ctx context.Context, player *domain.Player, game *domain.Game, locationUpdate *dto.LocationUpdate) (*domain.Location, error) {
+	existing, err := s.repo.GetCurrentGameLocationByExt(ctx, game.ID, locationUpdate.ExtID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения данных локации", err)
 	} else if existing == nil {
@@ -331,13 +331,13 @@ func (s *EntitiesService) EditPlayerCurrentGameLocation(ctx context.Context, pla
 	if err := normalizeAndValidateEntity(&locationUpdate.Name, &locationUpdate.Title, locationUpdate.Description); err != nil {
 		return nil, err
 	}
-	parentID, err := s.resolveLocationParent(ctx, player, locationUpdate.ParentExtID, locationUpdate.ExtID)
+	parentID, err := s.resolveLocationParent(ctx, player, game, locationUpdate.ParentExtID, locationUpdate.ExtID)
 	if err != nil {
 		return nil, err
 	}
 	locationUpdate.ParentID = parentID
 
-	location, err := s.repo.EditLocation(ctx, locationUpdate, player.ID, player.CurrentGameID)
+	location, err := s.repo.EditLocation(ctx, locationUpdate, player.ID, game.ID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения данных локации", err)
 	} else if location == nil {
@@ -345,7 +345,7 @@ func (s *EntitiesService) EditPlayerCurrentGameLocation(ctx context.Context, pla
 	}
 
 	if len(location.Records) > 0 {
-		location.Records, err = s.recordRepo.FilterAllowedRecords(ctx, location.Records, player.ID)
+		location.Records, err = s.recordRepo.FilterAllowedRecords(ctx, location.Records, game.ID, player.ID)
 		if err != nil {
 			return nil, e.NewInternalError("Ошибка получения записей локации", err)
 		}
@@ -354,14 +354,14 @@ func (s *EntitiesService) EditPlayerCurrentGameLocation(ctx context.Context, pla
 	return location, nil
 }
 
-func (s *EntitiesService) resolveLocationParent(ctx context.Context, player *domain.Player, parentExt, locationExt string) (int, error) {
+func (s *EntitiesService) resolveLocationParent(ctx context.Context, player *domain.Player, game *domain.Game, parentExt, locationExt string) (int, error) {
 	if parentExt == "" {
 		return 0, nil
 	}
 	if parentExt == locationExt {
 		return 0, e.NewFieldValidationError(map[string]string{"parentExt": "Место не может находиться внутри себя"})
 	}
-	parent, err := s.repo.GetCurrentGameLocationByExt(ctx, player.CurrentGameID, parentExt)
+	parent, err := s.repo.GetCurrentGameLocationByExt(ctx, game.ID, parentExt)
 	if err != nil {
 		return 0, e.NewInternalError("Ошибка получения родительской локации", err)
 	}
@@ -381,8 +381,8 @@ func ensureHiddenContentEditable(hiddenBy, playerID int) error {
 	return nil
 }
 
-func (s *EntitiesService) GetPlayerCurrentGameSuggestions(ctx context.Context, player *domain.Player) ([]dto.Suggestion, error) {
-	suggestions, err := s.repo.GetCurrentGameSuggestionList(ctx, player.CurrentGameID, player.ID)
+func (s *EntitiesService) GetPlayerCurrentGameSuggestions(ctx context.Context, player *domain.Player, game *domain.Game) ([]dto.Suggestion, error) {
+	suggestions, err := s.repo.GetCurrentGameSuggestionList(ctx, game.ID, player.ID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения данных текущей игры", err)
 	}

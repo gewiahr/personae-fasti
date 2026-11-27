@@ -83,7 +83,7 @@ func main() {
 	recordHandler := handler.NewRecordHandler(recordService)
 	entitiesHandler := handler.NewEntitiesHandler(entitiesService)
 	questHandler := handler.NewQuestHandler(questService)
-	appHandler := handler.NewAppHandler(appService)
+	appHandler := handler.NewAppHandler(appService, gameService)
 	imageHandler := handler.NewImageHandler(imageService)
 
 	privateApi := api.ConfigServer(
@@ -93,7 +93,7 @@ func main() {
 		storage.Ping,
 	)
 
-	privateApi.SetHandlers(authHandler, gameHandler, playerHandler, recordHandler, entitiesHandler, questHandler, appHandler, imageHandler)
+	privateApi.SetHandlers(gameService, authHandler, gameHandler, playerHandler, recordHandler, entitiesHandler, questHandler, appHandler, imageHandler)
 
 	log.Println("API server running on ", privateApi.Server.Addr)
 	if err := privateApi.Server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

@@ -3,7 +3,6 @@ package bunrepo
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"personae-fasti/internal/domain"
 	"personae-fasti/internal/dto"
@@ -44,10 +43,12 @@ func (r *QuestRepo) GetPlayerCurrentGameQuestByID(ctx context.Context, gameID, q
 
 	if err := r.db.NewSelect().
 		Model(&quest).
-		Where("\"quest\".id = ? AND \"quest\".game_id = ?", questID, gameID).
+		Where("\"quest\".id = ? AND \"quest\".game_id = ? AND \"quest\".deleted IS NULL", questID, gameID).
 		Relation("Records").
 		Relation("Records.Quest").
-		Relation("Tasks").
+		Relation("Tasks", func(query *bun.SelectQuery) *bun.SelectQuery {
+			return query.Where("quest_task.game_id = ?", gameID)
+		}).
 		Scan(ctx); err == sql.ErrNoRows {
 		return nil, nil
 	} else if err != nil {
@@ -61,10 +62,12 @@ func (r *QuestRepo) GetPlayerCurrentGameQuestByExt(ctx context.Context, gameID i
 	quest := domain.Quest{}
 	if err := r.db.NewSelect().
 		Model(&quest).
-		Where("\"quest\".ext = ? AND \"quest\".game_id = ?", questExt, gameID).
+		Where("\"quest\".ext = ? AND \"quest\".game_id = ? AND \"quest\".deleted IS NULL", questExt, gameID).
 		Relation("Records").
 		Relation("Records.Quest").
-		Relation("Tasks").
+		Relation("Tasks", func(query *bun.SelectQuery) *bun.SelectQuery {
+			return query.Where("quest_task.game_id = ?", gameID)
+		}).
 		Scan(ctx); err == sql.ErrNoRows {
 		return nil, nil
 	} else if err != nil {
@@ -116,8 +119,10 @@ func (r *QuestRepo) CreatePlayerCurrentGameQuest(ctx context.Context, questCreat
 
 		err = tx.NewSelect().
 			Model(quest).
-			Relation("Tasks").
-			Where("id = ?", quest.ID).
+			Relation("Tasks", func(query *bun.SelectQuery) *bun.SelectQuery {
+				return query.Where("quest_task.game_id = ?", gameID)
+			}).
+			Where("id = ? AND game_id = ?", quest.ID, gameID).
 			Scan(ctx)
 		if err != nil {
 			return fmt.Errorf("failed to load quest with tasks: %w", err)
@@ -136,7 +141,7 @@ func (r *QuestRepo) EditPlayerCurrentGameQuest(ctx context.Context, questUpdateD
 
 	if err := r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewUpdate().Model(quest).
-			Where("id = ? AND game_id = ?", questUpdateData.Quest.ID, gameID).
+			Where("id = ? AND game_id = ? AND deleted IS NULL", questUpdateData.Quest.ID, gameID).
 			Where("(hidden_by = 0 OR hidden_by = ?)", playerID).
 			Set("name = ?", questUpdateData.Quest.Name).
 			Set("title = ?", questUpdateData.Quest.Title).
@@ -238,7 +243,9 @@ func (r *QuestRepo) EditPlayerCurrentGameQuest(ctx context.Context, questUpdateD
 		Where("id = ? AND game_id = ?", quest.ID, gameID).
 		Relation("Records").
 		Relation("Records.Quest").
-		Relation("Tasks").
+		Relation("Tasks", func(query *bun.SelectQuery) *bun.SelectQuery {
+			return query.Where("quest_task.game_id = ?", gameID)
+		}).
 		Scan(ctx); err == sql.ErrNoRows {
 		return nil, nil
 	} else if err != nil {
@@ -252,7 +259,7 @@ func (r *QuestRepo) FinishPlayerCurrentGameQuest(ctx context.Context, questID, g
 	quest := &domain.Quest{ID: questID}
 	if _, err := r.db.NewUpdate().
 		Model(quest).
-		Where("id = ? AND game_id = ?", questID, gameID).
+		Where("id = ? AND game_id = ? AND deleted IS NULL", questID, gameID).
 		Where("(hidden_by = 0 OR hidden_by = ?)", playerID).
 		Set("finished = ?", time.Now().UTC()).
 		Set("successful = ?", successful).
@@ -267,7 +274,7 @@ func (r *QuestRepo) ResetPlayerCurrentGameQuest(ctx context.Context, questID, ga
 	quest := &domain.Quest{ID: questID}
 	if _, err := r.db.NewUpdate().
 		Model(quest).
-		Where("id = ? AND game_id = ?", questID, gameID).
+		Where("id = ? AND game_id = ? AND deleted IS NULL", questID, gameID).
 		Where("(hidden_by = 0 OR hidden_by = ?)", playerID).
 		Set("finished = ?", nil).
 		Set("successful = ?", false).
@@ -281,7 +288,7 @@ func (r *QuestRepo) ResetPlayerCurrentGameQuest(ctx context.Context, questID, ga
 func (r *QuestRepo) GetTasksByQuest(ctx context.Context, quest *domain.Quest) ([]domain.QuestTask, error) {
 	tasks := []domain.QuestTask{}
 
-	if err := r.db.NewSelect().Model(&tasks).Where("quest_id = ?", quest.ID).Scan(context.Background()); err == sql.ErrNoRows {
+	if err := r.db.NewSelect().Model(&tasks).Where("quest_id = ? AND game_id = ?", quest.ID, quest.GameID).Scan(ctx); err == sql.ErrNoRows {
 		return tasks, nil
 	} else if err != nil {
 		return nil, err
@@ -290,37 +297,64 @@ func (r *QuestRepo) GetTasksByQuest(ctx context.Context, quest *domain.Quest) ([
 	return tasks, nil
 }
 
-func (r *QuestRepo) UpdateTasks(ctx context.Context, tasksPatch []dto.TaskPatch, quest *domain.Quest) ([]domain.QuestTask, error) {
-	if len(tasksPatch) == 0 || len(quest.Tasks) == 0 {
-		return nil, errors.New("empty tasks on update or quest itself")
-	}
-
-	var tasks = quest.Tasks
-	var finishTime = time.Now().UTC()
-	for i := range tasks {
-		for _, task := range tasksPatch {
-			if tasks[i].ID == task.ID {
-				tasks[i].Current = task.Current
-				switch tasks[i].Type {
-				case domain.Binary:
-					if tasks[i].Current > 0 {
-						tasks[i].Finished = &finishTime
-					} else {
-						tasks[i].Finished = nil
-					}
-				case domain.Decimal:
-					if tasks[i].Current >= tasks[i].Capacity {
-						tasks[i].Finished = &finishTime
-					} else {
-						tasks[i].Finished = nil
-					}
-				}
-			}
+func (r *QuestRepo) UpdateTasks(ctx context.Context, tasksPatch []dto.TaskPatch, quest *domain.Quest, playerID int) ([]domain.QuestTask, error) {
+	allowed := make(map[int]domain.QuestTask, len(quest.Tasks))
+	for _, task := range quest.Tasks {
+		if task.GameID == quest.GameID && task.QuestID == quest.ID {
+			allowed[task.ID] = task
 		}
 	}
 
-	_, err := r.db.NewUpdate().Model(&tasks).Column("current", "finished").Bulk().Returning("*").Exec(context.Background())
-	return tasks, err
+	updates := make([]domain.QuestTask, 0, len(tasksPatch))
+	finishTime := time.Now().UTC()
+	for _, patch := range tasksPatch {
+		task, ok := allowed[patch.ID]
+		if !ok {
+			return nil, repo.ErrNotFound
+		}
+		delete(allowed, patch.ID)
+		task.Current = patch.Current
+		task.Finished = nil
+		if (task.Type == domain.Binary && task.Current > 0) || (task.Type == domain.Decimal && task.Current >= task.Capacity) {
+			task.Finished = &finishTime
+		}
+		updates = append(updates, task)
+	}
+	if len(updates) == 0 {
+		return quest.Tasks, nil
+	}
+
+	err := r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		result, err := tx.NewUpdate().Model(&updates).Column("current", "finished").Bulk().
+			Where("quest_task.game_id = ? AND quest_task.quest_id = ? AND (quest_task.hidden_by = 0 OR quest_task.hidden_by = ?)", quest.GameID, quest.ID, playerID).
+			Exec(ctx)
+		if err != nil {
+			return err
+		}
+		rows, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if rows != int64(len(updates)) {
+			return repo.ErrNotFound
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	byID := make(map[int]domain.QuestTask, len(updates))
+	for _, task := range updates {
+		byID[task.ID] = task
+	}
+	tasks := append([]domain.QuestTask{}, quest.Tasks...)
+	for i, task := range tasks {
+		if updated, ok := byID[task.ID]; ok {
+			tasks[i] = updated
+		}
+	}
+	return tasks, nil
 }
 
 func (r *QuestRepo) FilterAllowedTasks(ctx context.Context, tasks []domain.QuestTask, playerID int) ([]domain.QuestTask, error) {

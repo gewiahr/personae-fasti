@@ -46,12 +46,14 @@ var (
 )
 
 type GameRepository interface {
+	FindPlayerGame(ctx context.Context, playerID int, gameExt string, includeDetails bool) (*domain.Game, error)
+	FindResourceGame(ctx context.Context, playerID int, resourceType, resourceExt string) (*domain.Game, error)
 	// Get Game object with Players, Settings and Sessions
 	// Used for loading current games
 	GetCurrentGame(ctx context.Context, playerCurrentGameID int) (*domain.Game, error)
 
 	GetByExt(ctx context.Context, gameExt string) (*domain.Game, error)
-	Create(ctx context.Context, game *domain.Game, creatorID int, makeCurrent bool) (*domain.Game, error)
+	Create(ctx context.Context, game *domain.Game, creatorID int) (*domain.Game, error)
 	UpdateByExt(ctx context.Context, game *domain.Game) (*domain.Game, error)
 
 	GetCurrentGameSession(ctx context.Context, gameID int) (*domain.Session, error)
@@ -79,7 +81,6 @@ type PlayerRepository interface {
 	IsUsernameFree(ctx context.Context, username string) (bool, error)
 	InsertToken(ctx context.Context, token *domain.Token) (*domain.Token, error)
 	SetPlayerPassword(ctx context.Context, playerID int, passwordHash string) (*domain.Player, error)
-	ChangeCurrentGame(ctx context.Context, playerID, gameID int) (*domain.Player, error)
 	GetPersonalNote(ctx context.Context, playerID int) (string, error)
 	UpdatePersonalNote(ctx context.Context, playerID int, note string) (string, error)
 
@@ -92,9 +93,9 @@ type RecordRepository interface {
 	GetRecord(ctx context.Context, gameID int, recordExt string) (*domain.Record, error)
 	PostRecord(ctx context.Context, record *domain.Record) (*domain.Record, error)
 	EditRecord(ctx context.Context, recordUpdate *dto.RecordUpdate, playerID, gameID int) (*domain.Record, error)
-	SoftDeleteRecord(ctx context.Context, gameID int, recordExt string) error
+	SoftDeleteRecord(ctx context.Context, gameID, playerID int, recordExt string) error
 
-	FilterAllowedRecords(ctx context.Context, records []domain.Record, playerID int) ([]domain.Record, error)
+	FilterAllowedRecords(ctx context.Context, records []domain.Record, gameID, playerID int) ([]domain.Record, error)
 
 	// TODO: make tx param general sql one
 	InsertMentionsForRecord(ctx context.Context, tx bun.Tx, record *domain.Record) error
@@ -112,7 +113,7 @@ type EntitiesRepository interface {
 	GetCurrentGameCharByExt(ctx context.Context, gameID int, charExt string) (*domain.Char, error)
 	GetCurrentGameNPCByExt(ctx context.Context, gameID int, npcExt string) (*domain.NPC, error)
 	GetCurrentGameLocationByExt(ctx context.Context, gameID int, locationExt string) (*domain.Location, error)
-	GetCurrentGameLocationChildrenByID(ctx context.Context, gameID, locationID int) ([]domain.Location, error)
+	GetCurrentGameLocationChildrenByID(ctx context.Context, gameID, locationID, playerID int) ([]domain.Location, error)
 
 	CreateChar(ctx context.Context, char *domain.Char) (*domain.Char, error)
 	CreateNPC(ctx context.Context, npc *domain.NPC) (*domain.NPC, error)
@@ -135,7 +136,7 @@ type QuestRepository interface {
 	ResetPlayerCurrentGameQuest(ctx context.Context, questID, gameID, playerID int) (*domain.Quest, error)
 
 	GetTasksByQuest(ctx context.Context, quest *domain.Quest) ([]domain.QuestTask, error)
-	UpdateTasks(ctx context.Context, tasksPatch []dto.TaskPatch, quest *domain.Quest) ([]domain.QuestTask, error)
+	UpdateTasks(ctx context.Context, tasksPatch []dto.TaskPatch, quest *domain.Quest, playerID int) ([]domain.QuestTask, error)
 
 	FilterAllowedTasks(ctx context.Context, tasks []domain.QuestTask, playerID int) ([]domain.QuestTask, error)
 }

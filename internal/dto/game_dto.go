@@ -30,9 +30,10 @@ type SessionBrief struct {
 }
 
 type SessionUpdate struct {
-	Number    int       `json:"number"`
-	Name      string    `json:"name"`
-	StartTime time.Time `json:"startTime"`
+	Number     int       `json:"-"`
+	BodyNumber *int      `json:"number"`
+	Name       string    `json:"name"`
+	StartTime  time.Time `json:"startTime"`
 }
 
 type GameInvite struct {
@@ -58,7 +59,6 @@ type GamePage struct {
 }
 
 type PlayerSettingsResponse struct {
-	CurrentGame   *GameFull    `json:"currentGame"`
 	PlayerGames   []GameBrief  `json:"playerGames"`
 	PlayerInvites []GameInvite `json:"playerInvites"`
 }
@@ -66,4 +66,9 @@ type PlayerSettingsResponse struct {
 type GameSettingsUpdate struct {
 	GameExt             string `json:"gameExt"`
 	AllowAllEditRecords bool   `json:"allowAllEditRecords"`
+}
+
+type ResourceGame struct {
+	GameExt string `json:"gameExt"`
+	Title   string `json:"title"`
 }

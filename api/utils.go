@@ -27,6 +27,16 @@ func readBody[Body any](w http.ResponseWriter, r *http.Request) (Body, *e.ApiErr
 			var err = e.NewApiError(http.StatusBadRequest, "invalid JSON")
 			return zero, &err
 		}
+		if gameExt := r.PathValue("gameExt"); gameExt != "" {
+			var scope struct {
+				GameExt *string `json:"gameExt"`
+			}
+			if err := json.Unmarshal(bodyBytes, &scope); err != nil || scope.GameExt != nil && *scope.GameExt != gameExt {
+				var zero Body
+				apiErr := e.NewApiError(http.StatusBadRequest, "gameExt must match the request path")
+				return zero, &apiErr
+			}
+		}
 	}
 	return body, nil
 }

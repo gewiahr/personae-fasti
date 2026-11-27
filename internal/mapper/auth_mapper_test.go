@@ -21,7 +21,4 @@ func TestFormLoginInfoResponseHandlesMissingRelations(t *testing.T) {
 	if response.Player.Settings != nil {
 		t.Fatalf("settings = %+v, want nil", response.Player.Settings)
 	}
-	if response.Player.CurrentGameExtID != "" {
-		t.Fatalf("current game ext = %q, want empty", response.Player.CurrentGameExtID)
-	}
 }

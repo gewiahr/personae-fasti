@@ -76,17 +76,17 @@ func TestEditQuestAllowsVisibleAndOwnHiddenSameGameQuest(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			repository := &questRepoStub{quest: &domain.Quest{ID: 5, ExtID: "quest-ext", GameID: 8, HiddenBy: test.hiddenBy}}
 			service := NewQuestService(repository, nil)
-			player := &domain.Player{ID: 12, CurrentGameID: 8}
+			player := &domain.Player{ID: 12}
 
-			_, err := service.EditPlayerCurrentGameQuest(context.Background(), player, &dto.QuestUpdateData{Quest: dto.QuestUpdate{ExtID: "quest-ext"}})
+			_, err := service.EditPlayerCurrentGameQuest(context.Background(), player, &domain.Game{ID: 8}, &dto.QuestUpdateData{Quest: dto.QuestUpdate{ExtID: "quest-ext"}})
 			if err != nil {
 				t.Fatalf("edit returned an unexpected error: %v", err)
 			}
 			if !repository.editCalled {
 				t.Fatal("expected repository edit to be called")
 			}
-			if repository.writeGameID != player.CurrentGameID {
-				t.Fatalf("edit used game %d, want %d", repository.writeGameID, player.CurrentGameID)
+			if repository.writeGameID != 8 {
+				t.Fatalf("edit used game %d, want %d", repository.writeGameID, 8)
 			}
 		})
 	}
@@ -101,7 +101,7 @@ func TestQuestMutationsRejectQuestHiddenByAnotherPlayerBeforeWrite(t *testing.T)
 		{
 			name: "edit",
 			mutate: func(s *QuestService, p *domain.Player) error {
-				_, err := s.EditPlayerCurrentGameQuest(context.Background(), p, &dto.QuestUpdateData{Quest: dto.QuestUpdate{ExtID: "quest-ext"}})
+				_, err := s.EditPlayerCurrentGameQuest(context.Background(), p, &domain.Game{ID: 8}, &dto.QuestUpdateData{Quest: dto.QuestUpdate{ExtID: "quest-ext"}})
 				return err
 			},
 			called: func(r *questRepoStub) bool { return r.editCalled },
@@ -109,7 +109,7 @@ func TestQuestMutationsRejectQuestHiddenByAnotherPlayerBeforeWrite(t *testing.T)
 		{
 			name: "finish",
 			mutate: func(s *QuestService, p *domain.Player) error {
-				_, err := s.FinishPlayerCurrentGameQuest(context.Background(), p, "quest-ext", true)
+				_, err := s.FinishPlayerCurrentGameQuest(context.Background(), p, &domain.Game{ID: 8}, "quest-ext", true)
 				return err
 			},
 			called: func(r *questRepoStub) bool { return r.finishCalled },
@@ -117,7 +117,7 @@ func TestQuestMutationsRejectQuestHiddenByAnotherPlayerBeforeWrite(t *testing.T)
 		{
 			name: "reset",
 			mutate: func(s *QuestService, p *domain.Player) error {
-				_, err := s.ResetPlayerCurrentGameQuest(context.Background(), p, "quest-ext")
+				_, err := s.ResetPlayerCurrentGameQuest(context.Background(), p, &domain.Game{ID: 8}, "quest-ext")
 				return err
 			},
 			called: func(r *questRepoStub) bool { return r.resetCalled },
@@ -127,7 +127,7 @@ func TestQuestMutationsRejectQuestHiddenByAnotherPlayerBeforeWrite(t *testing.T)
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			repository := &questRepoStub{quest: &domain.Quest{ID: 5, ExtID: "quest-ext", GameID: 8, HiddenBy: 99}}
-			player := &domain.Player{ID: 12, CurrentGameID: 8}
+			player := &domain.Player{ID: 12}
 			err := test.mutate(NewQuestService(repository, nil), player)
 			assertAppErrorType(t, err, e.ErrForbidden)
 			if test.called(repository) {
@@ -140,9 +140,9 @@ func TestQuestMutationsRejectQuestHiddenByAnotherPlayerBeforeWrite(t *testing.T)
 func TestEditQuestRejectsCrossGameIDBeforeWrite(t *testing.T) {
 	repository := &questRepoStub{quest: &domain.Quest{ID: 5, ExtID: "quest-ext", GameID: 9}}
 	service := NewQuestService(repository, nil)
-	player := &domain.Player{ID: 12, CurrentGameID: 8}
+	player := &domain.Player{ID: 12}
 
-	_, err := service.EditPlayerCurrentGameQuest(context.Background(), player, &dto.QuestUpdateData{Quest: dto.QuestUpdate{ExtID: "quest-ext"}})
+	_, err := service.EditPlayerCurrentGameQuest(context.Background(), player, &domain.Game{ID: 8}, &dto.QuestUpdateData{Quest: dto.QuestUpdate{ExtID: "quest-ext"}})
 	assertAppErrorType(t, err, e.ErrNotFound)
 	if repository.editCalled {
 		t.Fatal("repository edit was called for a cross-game quest")
@@ -160,13 +160,13 @@ func TestEditQuestRejectsHiddenTaskIDBeforeWrite(t *testing.T) {
 		},
 	}}
 	service := NewQuestService(repository, nil)
-	player := &domain.Player{ID: 12, CurrentGameID: 8}
+	player := &domain.Player{ID: 12}
 	update := &dto.QuestUpdateData{
 		Quest: dto.QuestUpdate{ExtID: "quest-ext"},
 		Tasks: []dto.TaskUpdate{{ID: 10}, {ID: 11}},
 	}
 
-	_, err := service.EditPlayerCurrentGameQuest(context.Background(), player, update)
+	_, err := service.EditPlayerCurrentGameQuest(context.Background(), player, &domain.Game{ID: 8}, update)
 	assertAppErrorType(t, err, e.ErrForbidden)
 	if repository.editCalled {
 		t.Fatal("repository edit was called with another player's hidden task")
