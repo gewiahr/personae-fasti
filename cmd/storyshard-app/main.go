@@ -35,7 +35,10 @@ func main() {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		imageStorage := objectstorage.NewImageStorage(config.ImageStorage)
-		purged, err := service.PurgeDeletedImages(ctx, storage.ImageRepo(), imageStorage)
+		abortedPurged, recoveryErr := service.PurgeAbortedImages(ctx, storage.ImageRepo(), imageStorage)
+		purged, purgeErr := service.PurgeDeletedImages(ctx, storage.ImageRepo(), imageStorage)
+		err := errors.Join(recoveryErr, purgeErr)
+		log.Printf("image maintenance: purged %d aborted uploads", abortedPurged)
 		log.Printf("image maintenance: purged %d uploaded images", purged)
 		if err != nil {
 			log.Fatalf("image maintenance failed: %v", err)

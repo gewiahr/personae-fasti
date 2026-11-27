@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -18,7 +19,13 @@ import (
 	"personae-fasti/internal/repo"
 )
 
-const externalImageURLMaxLength = 2048
+const (
+	externalImageURLMaxLength = 2048
+	imageObjectUploadTimeout  = 20 * time.Second
+	imageAbortTimeout         = 5 * time.Second
+	imageStaleUploadAge       = 10 * time.Minute
+	imageStaleUploadBatchSize = 100
+)
 
 type ImageService struct {
 	images   repo.ImageRepository
@@ -94,6 +101,9 @@ func (s *ImageService) Upload(ctx context.Context, player *domain.Player, game *
 	if err := ensureHiddenContentEditable(hiddenBy, player.ID); err != nil {
 		return nil, err
 	}
+	if err := s.abortPlayerStaleUploads(ctx, player.ID); err != nil {
+		return nil, e.NewInternalError("Ошибка восстановления незавершённых загрузок", err)
+	}
 	quota, err := s.images.GetQuota(ctx, game.ID)
 	if err != nil {
 		return nil, e.NewInternalError("Ошибка получения квоты изображений", err)
@@ -140,28 +150,52 @@ func (s *ImageService) Upload(ctx context.Context, player *domain.Player, game *
 		return nil, s.uploadRepoError(err)
 	}
 
-	abort := func() {
-		cleanupContext, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	abort := func(cause error) error {
+		abortContext, cancel := context.WithTimeout(context.WithoutCancel(ctx), imageAbortTimeout)
+		_, abortErr := s.images.AbortUpload(abortContext, image)
+		cancel()
+		if abortErr != nil {
+			return errors.Join(cause, fmt.Errorf("abort image upload: %w", abortErr))
+		}
+		return cause
+	}
+	put := func(key string, data []byte) error {
+		putContext, cancel := context.WithTimeout(ctx, imageObjectUploadTimeout)
 		defer cancel()
-		_ = s.storage.Delete(cleanupContext, image.ThumbKey)
-		_ = s.storage.Delete(cleanupContext, image.StorageKey)
-		_ = s.images.AbortUpload(cleanupContext, image)
+		return s.storage.Put(putContext, key, image.ContentType, data)
 	}
-	if err := s.storage.Put(ctx, image.StorageKey, image.ContentType, processed.full); err != nil {
-		abort()
-		return nil, e.NewInternalError("Ошибка загрузки изображения", err)
+	if err := put(image.StorageKey, processed.full); err != nil {
+		return nil, e.NewInternalError("Ошибка загрузки изображения", abort(err))
 	}
-	if err := s.storage.Put(ctx, image.ThumbKey, image.ContentType, processed.thumbnail); err != nil {
-		abort()
-		return nil, e.NewInternalError("Ошибка загрузки миниатюры", err)
+	if err := put(image.ThumbKey, processed.thumbnail); err != nil {
+		return nil, e.NewInternalError("Ошибка загрузки миниатюры", abort(err))
 	}
-	image, err = s.images.CompleteUpload(ctx, image)
+	completed, err := s.images.CompleteUpload(ctx, image)
 	if err != nil {
-		abort()
-		return nil, e.NewInternalError("Ошибка завершения загрузки изображения", err)
+		return nil, e.NewInternalError("Ошибка завершения загрузки изображения", abort(err))
 	}
-	info := s.imageToInfo(image)
+	info := s.imageToInfo(completed)
 	return &info, nil
+}
+
+func (s *ImageService) abortPlayerStaleUploads(ctx context.Context, playerID int) error {
+	before := time.Now().UTC().Add(-imageStaleUploadAge)
+	var afterID int64
+	for {
+		images, err := s.images.ListPlayerStaleUploads(ctx, playerID, before, afterID, imageStaleUploadBatchSize)
+		if err != nil {
+			return fmt.Errorf("list stale uploads: %w", err)
+		}
+		if len(images) == 0 {
+			return nil
+		}
+		for _, image := range images {
+			if _, err := s.images.AbortUpload(ctx, &image); err != nil {
+				return fmt.Errorf("abort stale upload %d: %w", image.ID, err)
+			}
+			afterID = image.ID
+		}
+	}
 }
 
 func (s *ImageService) uploadRepoError(err error) error {

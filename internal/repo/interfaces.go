@@ -29,7 +29,10 @@ type ImageRepository interface {
 	CreateExternal(ctx context.Context, image *domain.Image) (*domain.Image, error)
 	CreatePendingUpload(ctx context.Context, image *domain.Image) error
 	CompleteUpload(ctx context.Context, image *domain.Image) (*domain.Image, error)
-	AbortUpload(ctx context.Context, image *domain.Image) error
+	AbortUpload(ctx context.Context, image *domain.Image) (bool, error)
+	ListPlayerStaleUploads(ctx context.Context, playerID int, createdBefore time.Time, afterID int64, limit int) ([]domain.Image, error)
+	ListAbortedUploads(ctx context.Context, deletedBefore time.Time, afterID int64, limit int) ([]domain.Image, error)
+	PurgeAbortedUpload(ctx context.Context, imageID int64) (bool, error)
 	SetMain(ctx context.Context, image *domain.Image) (*domain.Image, error)
 	SoftDelete(ctx context.Context, image *domain.Image) error
 	ListDeletedUploads(ctx context.Context, deletedBefore time.Time, afterID int64, limit int) ([]domain.Image, error)

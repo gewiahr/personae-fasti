@@ -95,6 +95,13 @@ the operation fails after the image is marked deleted, this job retries it.
 Existing soft-deleted uploads are also eligible immediately. The job exits
 non-zero if any image could not be purged.
 
+For failed uploads, the API releases the reservation in PostgreSQL and keeps
+the object keys for cleanup. Aborted uploads remain recorded for at least one hour before the job deletes both
+possible objects and removes their row; failed deletions are retried on the
+next run. When a player uploads an image, pending uploads by that player older
+than ten minutes are also cancelled and their reservations released. Uploads
+interrupted by a process crash are otherwise not recovered by this job.
+
 For a daily run at 03:20 in the VPS time zone, add this entry to the crontab
 of a user with Docker access.
 

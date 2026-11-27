@@ -157,18 +157,23 @@ func (r *ImageRepo) CompleteUpload(ctx context.Context, image *domain.Image) (*d
 	return image, err
 }
 
-func (r *ImageRepo) AbortUpload(ctx context.Context, image *domain.Image) error {
-	return r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+func (r *ImageRepo) AbortUpload(ctx context.Context, image *domain.Image) (bool, error) {
+	aborted := false
+	err := r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		pending := new(domain.Image)
 		if err := tx.NewSelect().Model(pending).
-			Where("id = ? AND status = ?", image.ID, domain.ImageStatusPending).
+			Where("id = ? AND game_id = ? AND source_type = ? AND status = ?", image.ID, image.GameID, domain.ImageSourceUploaded, domain.ImageStatusPending).
 			For("UPDATE").Scan(ctx); errors.Is(err, sql.ErrNoRows) {
 			return nil
 		} else if err != nil {
 			return err
 		}
+		if pending.Deleted != nil {
+			aborted = true
+			return nil
+		}
 		quota := new(domain.GameImageQuota)
-		if err := tx.NewSelect().Model(quota).Where("game_id = ?", image.GameID).For("UPDATE").Scan(ctx); err != nil {
+		if err := tx.NewSelect().Model(quota).Where("game_id = ?", pending.GameID).For("UPDATE").Scan(ctx); err != nil {
 			return err
 		}
 		if _, err := tx.NewUpdate().Model(quota).
@@ -176,9 +181,44 @@ func (r *ImageRepo) AbortUpload(ctx context.Context, image *domain.Image) error 
 			WherePK().Exec(ctx); err != nil {
 			return err
 		}
-		_, err := tx.NewDelete().Model(pending).WherePK().ForceDelete().Exec(ctx)
-		return err
+		if _, err := tx.NewUpdate().Model(pending).Set("deleted = current_timestamp").WherePK().Exec(ctx); err != nil {
+			return err
+		}
+		aborted = true
+		return nil
 	})
+	return aborted && err == nil, err
+}
+
+func (r *ImageRepo) ListAbortedUploads(ctx context.Context, deletedBefore time.Time, afterID int64, limit int) ([]domain.Image, error) {
+	var images []domain.Image
+	err := r.db.NewSelect().Model(&images).
+		Column("id", "ext", "game_id", "storage_key", "thumb_key", "deleted").
+		Where("source_type = ? AND status = ?", domain.ImageSourceUploaded, domain.ImageStatusPending).
+		Where("deleted IS NOT NULL AND deleted <= ?", deletedBefore).
+		Where("id > ?", afterID).Order("id ASC").Limit(int64(limit)).Scan(ctx)
+	return images, err
+}
+
+func (r *ImageRepo) ListPlayerStaleUploads(ctx context.Context, playerID int, createdBefore time.Time, afterID int64, limit int) ([]domain.Image, error) {
+	var images []domain.Image
+	err := r.db.NewSelect().Model(&images).
+		Column("id", "game_id").
+		Where("uploaded_by = ? AND source_type = ? AND status = ? AND deleted IS NULL", playerID, domain.ImageSourceUploaded, domain.ImageStatusPending).
+		Where("created <= ? AND id > ?", createdBefore, afterID).
+		Order("id ASC").Limit(int64(limit)).Scan(ctx)
+	return images, err
+}
+
+func (r *ImageRepo) PurgeAbortedUpload(ctx context.Context, imageID int64) (bool, error) {
+	result, err := r.db.NewDelete().Model((*domain.Image)(nil)).
+		Where("id = ? AND source_type = ? AND status = ? AND deleted IS NOT NULL", imageID, domain.ImageSourceUploaded, domain.ImageStatusPending).
+		ForceDelete().Exec(ctx)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count > 0, err
 }
 
 func (r *ImageRepo) SetMain(ctx context.Context, image *domain.Image) (*domain.Image, error) {
