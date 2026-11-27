@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"personae-fasti/internal/domain"
 	"strconv"
+	"strings"
 )
 
 type RequestData[Body any] struct {
@@ -15,6 +16,11 @@ type RequestData[Body any] struct {
 	Game    *domain.Game
 	Query   url.Values
 	Request *http.Request
+}
+
+func AuthorizationToken(r *http.Request) string {
+	parts := strings.SplitN(r.Header.Get("Authorization"), " ", 2)
+	return parts[len(parts)-1]
 }
 
 // TODO: add error

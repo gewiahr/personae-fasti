@@ -22,6 +22,8 @@ type APIServer struct {
 	router             *http.ServeMux
 	auth               *service.AuthService
 	imageUploadTimeout time.Duration
+	trustedOrigins     []string
+	cookieCredentials  bool
 }
 
 type HandlerFunc[Body any] func(httputils.RequestData[Body]) httputils.Responder
@@ -35,8 +37,8 @@ func ConfigServer(c *configs.Main, s *service.AuthService, logService *service.L
 
 	allowedOrigins := c.App.AllowedOrigins
 	if len(allowedOrigins) == 0 {
-		if c.App.Debug || !strings.EqualFold(c.App.Environment, "production") {
-			allowedOrigins = []string{"*"}
+		if !strings.EqualFold(c.App.Environment, configs.EnvironmentProduction) {
+			allowedOrigins = []string{"https://localhost:5173", "http://localhost:5173"}
 		} else {
 			allowedOrigins = []string{"https://app.storyshard.ru"}
 		}
@@ -73,6 +75,8 @@ func ConfigServer(c *configs.Main, s *service.AuthService, logService *service.L
 		router:             router,
 		auth:               s,
 		imageUploadTimeout: imageUploadTimeout,
+		trustedOrigins:     allowedOrigins,
+		cookieCredentials:  allowCredentials,
 	}
 
 	return api

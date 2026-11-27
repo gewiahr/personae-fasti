@@ -47,7 +47,7 @@ func main() {
 	}
 
 	migrationOnly := len(os.Args) > 1 && os.Args[1] == "migrate"
-	production := strings.EqualFold(config.App.Environment, "production")
+	production := strings.EqualFold(config.App.Environment, configs.EnvironmentProduction)
 	if migrationOnly || config.App.MigrateOnStart || !production {
 		if err := storage.Migrate(context.Background()); err != nil {
 			log.Fatalf("database migration failed: %v", err)

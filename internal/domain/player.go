@@ -60,6 +60,24 @@ type Token struct {
 	ExpiresAt time.Time `bun:"expires_at,notnull"`
 	CreatedAt time.Time `bun:"created_at,nullzero,default:current_timestamp"`
 	Revoked   bool      `bun:"revoked,default:false"`
+	SessionID *int64    `bun:"session_id"`
 
 	Player *Player `bun:"rel:belongs-to,join:player_id=id"`
+}
+
+type AuthSession struct {
+	bun.BaseModel `bun:"table:auth_session"`
+	ID            int64     `bun:"id,pk,autoincrement"`
+	ExtID         string    `bun:"ext,unique,notnull"`
+	PlayerID      int       `bun:"player_id,notnull"`
+	ExpiresAt     time.Time `bun:"expires_at,notnull"`
+	Revoked       bool      `bun:"revoked,notnull,default:false"`
+}
+
+type RefreshToken struct {
+	bun.BaseModel `bun:"table:refresh_token"`
+	ID            int64      `bun:"id,pk,autoincrement"`
+	SessionID     int64      `bun:"session_id,notnull"`
+	TokenHash     string     `bun:"token_hash,unique,notnull"`
+	UsedAt        *time.Time `bun:"used_at"`
 }

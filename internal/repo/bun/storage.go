@@ -147,6 +147,9 @@ func (s *BunStorage) Migrate(ctx context.Context) error {
 	if err := s.applyRemoveCurrentGameMigration(ctx); err != nil {
 		return err
 	}
+	if err := s.applyAuthSessionMigration(ctx); err != nil {
+		return err
+	}
 
 	_, err = s.db.NewCreateIndex().
 		IfNotExists().
@@ -226,6 +229,37 @@ const publicRecordExtMigration = "20260904_public_record_ext"
 const caseInsensitiveUsernameMigration = "20260905_case_insensitive_username"
 
 const removeCurrentGameMigration = "20261127_remove_player_current_game"
+
+const authSessionMigration = "20261128_refresh_sessions"
+
+func (s *BunStorage) applyAuthSessionMigration(ctx context.Context) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtext(?))", authSessionMigration); err != nil {
+			return err
+		}
+		var applied bool
+		if err := tx.NewSelect().ColumnExpr("EXISTS (SELECT 1 FROM schema_migration WHERE name = ?)", authSessionMigration).Scan(ctx, &applied); err != nil {
+			return err
+		}
+		if applied {
+			return nil
+		}
+		statements := []string{
+			`CREATE TABLE IF NOT EXISTS auth_session (id BIGSERIAL PRIMARY KEY, ext TEXT NOT NULL UNIQUE, player_id INTEGER NOT NULL REFERENCES player(id), expires_at TIMESTAMPTZ NOT NULL, revoked BOOLEAN NOT NULL DEFAULT FALSE)`,
+			`CREATE TABLE IF NOT EXISTS refresh_token (id BIGSERIAL PRIMARY KEY, session_id BIGINT NOT NULL REFERENCES auth_session(id), token_hash TEXT NOT NULL UNIQUE, used_at TIMESTAMPTZ)`,
+			`ALTER TABLE tokens ADD COLUMN IF NOT EXISTS session_id BIGINT`,
+			`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tokens_auth_session_fk' AND conrelid = 'tokens'::regclass) THEN ALTER TABLE tokens ADD CONSTRAINT tokens_auth_session_fk FOREIGN KEY (session_id) REFERENCES auth_session(id); END IF; END $$`,
+			`CREATE INDEX IF NOT EXISTS tokens_session_idx ON tokens(session_id)`,
+		}
+		for _, statement := range statements {
+			if _, err := tx.ExecContext(ctx, statement); err != nil {
+				return fmt.Errorf("auth session migration: %w", err)
+			}
+		}
+		_, err := tx.ExecContext(ctx, "INSERT INTO schema_migration (name) VALUES (?)", authSessionMigration)
+		return err
+	})
+}
 
 func (s *BunStorage) applyRemoveCurrentGameMigration(ctx context.Context) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {

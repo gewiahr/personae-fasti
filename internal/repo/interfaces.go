@@ -78,6 +78,11 @@ type GameRepository interface {
 type PlayerRepository interface {
 	GetByID(ctx context.Context, id int) (*domain.Player, error)
 	GetByToken(ctx context.Context, tokenHash string) (*domain.Player, error)
+	RevokeToken(ctx context.Context, playerID int, tokenHash string) error
+	RevokeAccessSession(ctx context.Context, tokenHash string) error
+	CreateAuthSession(ctx context.Context, session *domain.AuthSession, refresh *domain.RefreshToken, access *domain.Token) error
+	RotateRefreshToken(ctx context.Context, oldHash string, next *domain.RefreshToken, access *domain.Token) (*domain.Player, string, time.Time, error)
+	RevokeRefreshSession(ctx context.Context, refreshHash, accessHash string) (bool, error)
 	GetByUsername(ctx context.Context, username string) (*domain.Player, error)
 	GetPlayerWithGames(ctx context.Context, playerID int) (*domain.Player, error)
 	CreatePlayer(ctx context.Context, player *domain.Player) (*domain.Player, error)

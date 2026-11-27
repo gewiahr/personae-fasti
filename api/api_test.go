@@ -67,10 +67,33 @@ func TestProductionCORSAndUploadTimeout(t *testing.T) {
 	}
 }
 
+func TestDefaultOriginsByEnvironment(t *testing.T) {
+	for _, tc := range []struct {
+		environment string
+		origin      string
+	}{
+		{"development", "https://localhost:5173"},
+		{"production", "https://app.storyshard.ru"},
+	} {
+		t.Run(tc.environment, func(t *testing.T) {
+			server := ConfigServer(&configs.Main{App: &configs.APIConfig{Environment: tc.environment}}, nil, nil, nil)
+			request := httptest.NewRequest(http.MethodOptions, "/healthz", nil)
+			request.Header.Set("Origin", tc.origin)
+			request.Header.Set("Access-Control-Request-Method", http.MethodGet)
+			response := httptest.NewRecorder()
+			server.Server.Handler.ServeHTTP(response, request)
+			if got := response.Header().Get("Access-Control-Allow-Origin"); got != tc.origin {
+				t.Fatalf("allow origin = %q, want %q", got, tc.origin)
+			}
+		})
+	}
+}
+
 func TestWildcardCORSDisablesCredentials(t *testing.T) {
 	server := ConfigServer(&configs.Main{App: &configs.APIConfig{
-		Debug:            true,
+		Environment:      "development",
 		AllowCredentials: true,
+		AllowedOrigins:   []string{"*"},
 	}}, nil, nil, nil)
 
 	request := httptest.NewRequest(http.MethodOptions, "/healthz", nil)
@@ -84,6 +107,48 @@ func TestWildcardCORSDisablesCredentials(t *testing.T) {
 	}
 	if got := response.Header().Get("Access-Control-Allow-Credentials"); got != "" {
 		t.Fatalf("allow credentials must be empty for wildcard origin, got %q", got)
+	}
+}
+
+func TestCookieEndpointsRequireTrustedOrigin(t *testing.T) {
+	server := ConfigServer(&configs.Main{App: &configs.APIConfig{
+		Environment: "production", AllowedOrigins: []string{"https://app.storyshard.ru"}, AllowCredentials: true,
+	}}, nil, nil, nil)
+	called := false
+	handler := server.cookieOrigin(func(w http.ResponseWriter, _ *http.Request) { called = true; w.WriteHeader(http.StatusNoContent) })
+	for _, tc := range []struct {
+		origin  string
+		allowed bool
+	}{
+		{"https://app.storyshard.ru", true},
+		{"https://evil.example", false},
+		{"", false},
+	} {
+		called = false
+		request := httptest.NewRequest(http.MethodPost, "/refresh", nil)
+		if tc.origin != "" {
+			request.Header.Set("Origin", tc.origin)
+		}
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if called != tc.allowed {
+			t.Fatalf("origin %q: handler called = %v", tc.origin, called)
+		}
+	}
+}
+
+func TestCookieEndpointsRejectDisabledCredentials(t *testing.T) {
+	server := ConfigServer(&configs.Main{App: &configs.APIConfig{
+		Environment: "production", AllowedOrigins: []string{"https://app.storyshard.ru"},
+	}}, nil, nil, nil)
+	called := false
+	handler := server.cookieOrigin(func(http.ResponseWriter, *http.Request) { called = true })
+	request := httptest.NewRequest(http.MethodPost, "/refresh", nil)
+	request.Header.Set("Origin", "https://app.storyshard.ru")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if called || response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("handler called = %v, status = %d", called, response.Code)
 	}
 }
 

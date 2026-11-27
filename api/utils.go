@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"strings"
 
 	e "personae-fasti/internal/pkg/errorutils"
+	"personae-fasti/internal/pkg/httputils"
 )
 
 func readBody[Body any](w http.ResponseWriter, r *http.Request) (Body, *e.ApiError) {
@@ -42,10 +42,5 @@ func readBody[Body any](w http.ResponseWriter, r *http.Request) (Body, *e.ApiErr
 }
 
 func extractBearer(r *http.Request) string {
-	auth := r.Header.Get("Authorization")
-	parts := strings.SplitN(auth, " ", 2)
-	if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
-		return parts[1]
-	}
-	return parts[len(parts)-1]
+	return httputils.AuthorizationToken(r)
 }

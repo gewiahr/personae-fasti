@@ -1,10 +1,9 @@
 {
   "app": {
     "port": ":17001",
-    "debug": false,
     "environment": "production",
     "allowedOrigins": ["https://app.storyshard.ru"],
-    "allowCredentials": false,
+    "allowCredentials": true,
     "readTimeout": 120,
     "writeTimeout": 120,
     "imageUploadTimeout": 120,
@@ -13,8 +12,8 @@
     "errorLogRetentionDays": 0
   },
   "auth": {
-    "jwtSecret": "replace-me",
-    "jwtTokenLifetimeHours": 720,
+    "accessTokenLifetimeMinutes": 15,
+    "sessionLifetimeDays": 30,
     "botToken": "replace-me"
   },
   "db": {

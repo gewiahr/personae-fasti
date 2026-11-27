@@ -8,13 +8,14 @@ type LoginRequest struct {
 
 type LoginInfo struct {
 	Authorization string          `json:"authorization"`
+	SessionExt    string          `json:"sessionExt,omitempty"`
 	Player        LoginPlayerInfo `json:"player"`
 }
 
 type LoginPlayerInfo struct {
-	ExtID            string                   `json:"ext"`
-	Username         string                   `json:"username"`
-	Settings         *LoginPlayerInfoSettings `json:"settings"`
+	ExtID    string                   `json:"ext"`
+	Username string                   `json:"username"`
+	Settings *LoginPlayerInfoSettings `json:"settings"`
 }
 
 type LoginPlayerInfoSettings struct {

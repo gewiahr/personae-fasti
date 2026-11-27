@@ -11,11 +11,19 @@ type Responder interface {
 }
 
 type Response struct {
-	Status int
-	Body   any
+	Status  int
+	Body    any
+	Cookies []*http.Cookie
+	NoStore bool
 }
 
 func (r Response) Respond(w http.ResponseWriter) error {
+	for _, cookie := range r.Cookies {
+		http.SetCookie(w, cookie)
+	}
+	if r.NoStore {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(r.Status)
 	return json.NewEncoder(w).Encode(r.Body)

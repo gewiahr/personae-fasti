@@ -23,6 +23,100 @@ type AuthService struct {
 	playerRepo repo.PlayerRepository
 }
 
+type SessionTokens struct {
+	Access     string
+	Refresh    string
+	SessionExt string
+	ExpiresAt  time.Time
+}
+
+func generateSessionToken() (string, string, error) {
+	data := make([]byte, 32)
+	if _, err := rand.Read(data); err != nil {
+		return "", "", err
+	}
+	value := hex.EncodeToString(data)
+	hash := sha256.Sum256([]byte(value))
+	return value, hex.EncodeToString(hash[:]), nil
+}
+
+func (s *AuthService) CreateSession(ctx context.Context, player *domain.Player) (*SessionTokens, error) {
+	accessLifetime, sessionLifetime, err := s.authConfig.TokenLifetimes()
+	if err != nil {
+		return nil, e.NewInternalError("Неверные сроки авторизации", err)
+	}
+	access, accessHash, err := generateSessionToken()
+	if err != nil {
+		return nil, e.NewInternalError("Не удалось создать сеанс", err)
+	}
+	refresh, refreshHash, err := generateSessionToken()
+	if err != nil {
+		return nil, e.NewInternalError("Не удалось создать сеанс", err)
+	}
+	sessionExt, _, err := generateSessionToken()
+	if err != nil {
+		return nil, e.NewInternalError("Не удалось создать сеанс", err)
+	}
+	now := time.Now().UTC()
+	session := &domain.AuthSession{ExtID: sessionExt, PlayerID: player.ID, ExpiresAt: now.Add(sessionLifetime)}
+	if err := s.playerRepo.CreateAuthSession(ctx, session, &domain.RefreshToken{TokenHash: refreshHash}, &domain.Token{PlayerID: player.ID, TokenHash: accessHash, ExpiresAt: now.Add(accessLifetime)}); err != nil {
+		return nil, e.NewInternalError("Не удалось создать сеанс", err)
+	}
+	return &SessionTokens{Access: access, Refresh: refresh, SessionExt: sessionExt, ExpiresAt: session.ExpiresAt}, nil
+}
+
+func (s *AuthService) RefreshSession(ctx context.Context, oldRefresh string) (*domain.Player, *SessionTokens, error) {
+	if oldRefresh == "" {
+		return nil, nil, e.NewUnauthorizedError("Авторизация не удалась. Войдите снова.")
+	}
+	accessLifetime, _, err := s.authConfig.TokenLifetimes()
+	if err != nil {
+		return nil, nil, e.NewInternalError("Неверные сроки авторизации", err)
+	}
+	access, accessHash, err := generateSessionToken()
+	if err != nil {
+		return nil, nil, e.NewInternalError("Не удалось обновить сеанс", err)
+	}
+	refresh, refreshHash, err := generateSessionToken()
+	if err != nil {
+		return nil, nil, e.NewInternalError("Не удалось обновить сеанс", err)
+	}
+	oldHash := sha256.Sum256([]byte(oldRefresh))
+	player, sessionExt, expiresAt, err := s.playerRepo.RotateRefreshToken(ctx, hex.EncodeToString(oldHash[:]), &domain.RefreshToken{TokenHash: refreshHash}, &domain.Token{TokenHash: accessHash, ExpiresAt: time.Now().UTC().Add(accessLifetime)})
+	if err != nil {
+		var appErr *e.AppError
+		if errors.As(err, &appErr) && appErr.Type == e.ErrNotFound {
+			return nil, nil, e.NewUnauthorizedError("Авторизация не удалась. Войдите снова.")
+		}
+		return nil, nil, e.NewInternalError("Не удалось обновить сеанс", err)
+	}
+	return player, &SessionTokens{Access: access, Refresh: refresh, SessionExt: sessionExt, ExpiresAt: expiresAt}, nil
+}
+
+func (s *AuthService) RevokeSession(ctx context.Context, refresh, access string) (bool, error) {
+	if refresh == "" || access == "" {
+		return false, nil
+	}
+	refreshHash := sha256.Sum256([]byte(refresh))
+	accessHash := sha256.Sum256([]byte(access))
+	revoked, err := s.playerRepo.RevokeRefreshSession(ctx, hex.EncodeToString(refreshHash[:]), hex.EncodeToString(accessHash[:]))
+	if err != nil {
+		return false, e.NewInternalError("Не удалось завершить сеанс", err)
+	}
+	return revoked, nil
+}
+
+func (s *AuthService) LogoutToken(ctx context.Context, access string) error {
+	if access == "" {
+		return e.NewUnauthorizedError("token is required")
+	}
+	hash := sha256.Sum256([]byte(access))
+	if err := s.playerRepo.RevokeAccessSession(ctx, hex.EncodeToString(hash[:])); err != nil {
+		return e.NewInternalError("Не удалось завершить сеанс", err)
+	}
+	return nil
+}
+
 func NewAuthService(authConfig *configs.AuthConfig, playerRepo repo.PlayerRepository) *AuthService {
 	return &AuthService{
 		authConfig: authConfig,
@@ -42,12 +136,23 @@ func (s *AuthService) AuthenticateToken(ctx context.Context, tokenString string)
 	if err != nil {
 		var appErr *e.AppError
 		if errors.Is(err, e.ErrNotFound) || (errors.As(err, &appErr) && appErr.Type == e.ErrNotFound) {
-			return nil, e.NewUnauthorizedError("invalid token")
+			return nil, e.NewUnauthorizedError("Авторизация не удалась. Обновите страницу.")
 		}
 		return nil, e.NewInternalError("authentication failed", err)
 	}
 
 	return player, nil
+}
+
+func (s *AuthService) RevokeToken(ctx context.Context, playerID int, tokenString string) error {
+	if tokenString == "" {
+		return e.NewUnauthorizedError("token is required")
+	}
+	tokenHash := sha256.Sum256([]byte(tokenString))
+	if err := s.playerRepo.RevokeToken(ctx, playerID, hex.EncodeToString(tokenHash[:])); err != nil {
+		return e.NewInternalError("Не удалось завершить сеанс", err)
+	}
+	return nil
 }
 
 func (s *AuthService) AuthenticatePlayerWeb(ctx context.Context, req dto.LoginRequest) (*domain.Player, error) {
@@ -132,27 +237,6 @@ func (s *AuthService) GetLoginUsernameAvailability(ctx context.Context, username
 	return available, nil
 }
 
-func (s *AuthService) EmitWebToken(ctx context.Context, player *domain.Player) (string, error) {
-	expirationTime := time.Now().Add(time.Duration(s.authConfig.JWTTokenLifetimeHours) * time.Hour)
-
-	tokenString := s.GeneratePlayerToken()
-	tokenHash := sha256.Sum256([]byte(tokenString))
-	tokenHashHex := hex.EncodeToString(tokenHash[:])
-
-	dbToken := &domain.Token{
-		PlayerID:  player.ID,
-		TokenHash: tokenHashHex,
-		ExpiresAt: expirationTime,
-		Revoked:   false,
-	}
-
-	if _, err := s.playerRepo.InsertToken(ctx, dbToken); err != nil {
-		return "", e.NewInternalError("ошибка создания токена", err)
-	}
-
-	return tokenString, nil
-}
-
 func (s *AuthService) validatePlayerUsername(username string) (bool, string) {
 	if valid, count := validation.IsValidLength(username, 6, 30); !valid {
 		if count > 0 {
@@ -187,13 +271,6 @@ func (s *AuthService) validatePlayerPassword(password string) (bool, string) {
 
 func (s *AuthService) checkUsernameAvailability(ctx context.Context, usernameToCheck string) (bool, error) {
 	return s.playerRepo.IsUsernameFree(ctx, usernameToCheck)
-}
-
-func (s *AuthService) GeneratePlayerToken() string {
-	data := make([]byte, 16)
-	rand.Read(data[0:16])
-
-	return hex.EncodeToString(data)
 }
 
 func (s *AuthService) generateHash(password string) (string, error) {

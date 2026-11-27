@@ -23,9 +23,11 @@ func (api *APIServer) SetHandlers(
 
 	/* LOGIN */
 	api.router.HandleFunc("GET /login", AuthAdapt(api.auth, authHandler.LoginByToken))
+	api.router.HandleFunc("POST /logout", api.cookieOrigin(Adapt(authHandler.Logout)))
+	api.router.HandleFunc("POST /refresh", api.cookieOrigin(Adapt(authHandler.Refresh)))
 	api.router.HandleFunc("GET /login/{username}", Adapt(authHandler.LoginByUsername))
-	api.router.HandleFunc("POST /login", Adapt(authHandler.Login))
-	api.router.HandleFunc("POST /signup", Adapt(authHandler.SignUp))
+	api.router.HandleFunc("POST /login", api.cookieOrigin(Adapt(authHandler.Login)))
+	api.router.HandleFunc("POST /signup", api.cookieOrigin(Adapt(authHandler.SignUp)))
 
 	/* GAME */
 	api.router.HandleFunc("POST /game", AuthAdapt(api.auth, gameHandler.CreateNewGame))

@@ -55,8 +55,10 @@ curl --fail http://127.0.0.1:17003/healthz
 ```
 
 Production configuration sets `migrateOnStart` to `false`; a normal API restart
-will not silently mutate the database. Development continues to migrate on
-startup unless explicitly configured otherwise.
+will not silently mutate the database. Development applies migrations on startup.
+
+Set `app.environment` to `production` on the VPS or `development` locally.
+An omitted value defaults to `development`; any other value stops startup.
 
 ## VPS Nginx
 
@@ -73,6 +75,19 @@ container listens on its standard internal port `80`, published as host port
 The API virtual host needs `client_max_body_size 32m` and proxy read/send
 timeouts of at least 130 seconds. `storyshard.nginx.conf` is the complete file
 for the existing host Nginx; it is not an additional container.
+
+Refresh sessions use a Secure, HttpOnly cookie on the API host. Configure
+`app.allowCredentials` as `true` and include the exact web origin in
+`app.allowedOrigins`; wildcard origins are not allowed for these endpoints.
+Apply the database migration before deploying the new API. Existing sessions
+without a refresh cookie require a new password login once their token expires.
+For local development, use HTTPS and explicitly allow the frontend origin.
+The web app uses the browser Web Locks API to coordinate refresh, sign-in and
+sign-out between tabs. The browser must allow the API's refresh cookie.
+`auth.accessTokenLifetimeMinutes` controls access token lifetime and
+`auth.sessionLifetimeDays` controls the absolute session lifetime. When omitted
+or zero they default to 15 minutes and 30 days; negative and overflowing values
+are rejected at startup. Rotating refresh tokens does not extend the session.
 
 Garage's public web endpoint remains on `127.0.0.1:3902`. The API container
 uses `http://host.docker.internal:17002` for authenticated S3 operations; that

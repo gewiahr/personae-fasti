@@ -11,6 +11,23 @@ import (
 	"time"
 )
 
+func (api *APIServer) cookieOrigin(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !api.cookieCredentials {
+			http.Error(w, "credentialed CORS is not configured", http.StatusServiceUnavailable)
+			return
+		}
+		origin := r.Header.Get("Origin")
+		for _, allowed := range api.trustedOrigins {
+			if origin != "" && allowed != "*" && origin == allowed {
+				next(w, r)
+				return
+			}
+		}
+		http.Error(w, "origin not allowed", http.StatusForbidden)
+	}
+}
+
 type gameScope struct {
 	games   *service.GameService
 	details bool

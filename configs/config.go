@@ -1,8 +1,12 @@
 package configs
 
 import (
+	"fmt"
 	"log"
+	"math"
 	"os"
+	"strings"
+	"time"
 
 	"github.com/spf13/viper"
 )
@@ -26,7 +30,6 @@ type ImageStorageConfig struct {
 
 type APIConfig struct {
 	Port                    string   `json:"port"`
-	Debug                   bool     `json:"debug"`
 	Environment             string   `json:"environment"`
 	AllowedOrigins          []string `json:"allowedOrigins"`
 	AllowCredentials        bool     `json:"allowCredentials"`
@@ -38,10 +41,45 @@ type APIConfig struct {
 	ErrorLogRetentionDays   int      `json:"errorLogRetentionDays"`
 }
 
+const (
+	EnvironmentDevelopment = "development"
+	EnvironmentProduction  = "production"
+)
+
+func NormalizeEnvironment(value string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "", EnvironmentDevelopment:
+		return EnvironmentDevelopment, nil
+	case EnvironmentProduction:
+		return EnvironmentProduction, nil
+	default:
+		return "", fmt.Errorf("unsupported app.environment %q: expected development or production", value)
+	}
+}
+
 type AuthConfig struct {
-	JWTSecret             string `json:"jwtSecret"`
-	JWTTokenLifetimeHours int64  `json:"jwtTokenLifetimeHours"`
-	BotToken              string `json:"botToken"`
+	AccessTokenLifetimeMinutes int64  `json:"accessTokenLifetimeMinutes"`
+	SessionLifetimeDays        int64  `json:"sessionLifetimeDays"`
+	BotToken                   string `json:"botToken"`
+}
+
+func (c *AuthConfig) TokenLifetimes() (time.Duration, time.Duration, error) {
+	accessMinutes, sessionDays := int64(15), int64(30)
+	if c != nil {
+		if c.AccessTokenLifetimeMinutes != 0 {
+			accessMinutes = c.AccessTokenLifetimeMinutes
+		}
+		if c.SessionLifetimeDays != 0 {
+			sessionDays = c.SessionLifetimeDays
+		}
+	}
+	if accessMinutes < 1 || accessMinutes > math.MaxInt64/int64(time.Minute) {
+		return 0, 0, fmt.Errorf("auth.accessTokenLifetimeMinutes is invalid")
+	}
+	if sessionDays < 1 || sessionDays > math.MaxInt64/int64(24*time.Hour) {
+		return 0, 0, fmt.Errorf("auth.sessionLifetimeDays is invalid")
+	}
+	return time.Duration(accessMinutes) * time.Minute, time.Duration(sessionDays) * 24 * time.Hour, nil
 }
 
 type DBConfig struct {
@@ -79,6 +117,17 @@ func InitConfig() *Main {
 
 	if err := viper.Unmarshal(config); err != nil {
 		log.Fatalf("Unable to decode into struct: %v", err)
+	}
+	if config.App == nil {
+		log.Fatal("app configuration is required")
+	}
+	environment, err := NormalizeEnvironment(config.App.Environment)
+	if err != nil {
+		log.Fatal(err)
+	}
+	config.App.Environment = environment
+	if _, _, err := config.Auth.TokenLifetimes(); err != nil {
+		log.Fatal(err)
 	}
 
 	return config
